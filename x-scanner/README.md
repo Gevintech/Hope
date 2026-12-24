@@ -29,7 +29,8 @@ Or open the `x-scanner` folder in Android Studio.
 
    Then run `./gradlew :app:bundleRelease`. Without it, release builds carry the debug key and Play rejects them.
 5. **Play Console.** You need a privacy policy URL, "Contains ads" switched on, and a Data safety form
-   that declares the device and advertising IDs collected by AdMob. Documents never leave the phone.
+   that declares what AdMob (device and advertising IDs) and ML Kit (usage diagnostics) collect.
+   Documents never leave the phone.
 
 ## How rewarded ads work
 
