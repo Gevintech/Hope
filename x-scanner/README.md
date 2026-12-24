@@ -18,8 +18,7 @@ Or open the `x-scanner` folder in Android Studio.
    test ads, which earn nothing. Debug builds always use test ads.
 2. **Consent form.** In AdMob, under Privacy & messaging, publish the European regulations message.
    The app shows it automatically where it is required.
-3. **Application ID.** `com.xscanner.app` in `app/build.gradle.kts` can't change after the first release,
-   so change it now if you want another.
+3. **Application ID.** `com.gevintech.xscanner` in `app/build.gradle.kts` matches the app in Play Console. Don't change it.
 4. **Upload key.** `./gradlew :app:bundleRelease` signs the bundle with `upload.jks` and the passwords in
    `keystore.properties`, both next to this README. Git ignores them; keep a backup somewhere safe.
    In a fresh clone, copy both files back first, otherwise the build uses the debug key and Play rejects it:

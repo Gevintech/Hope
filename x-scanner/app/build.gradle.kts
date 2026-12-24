@@ -21,11 +21,11 @@ android {
     compileSdk = 36
 
     defaultConfig {
-        applicationId = "com.xscanner.app"
+        applicationId = "com.gevintech.xscanner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 3
-        versionName = "1.1.1"
+        versionCode = 4
+        versionName = "1.1.2"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PRIVACY_URL", "\"${providers.gradleProperty("PRIVACY_URL").get()}\"")
         androidResources.localeFilters += "en"
