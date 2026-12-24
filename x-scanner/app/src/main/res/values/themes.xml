@@ -1,0 +1,9 @@
+<resources>
+    <color name="brand">#0B7BFF</color>
+    <style name="Theme.XScanner" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.XScanner.Splash" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">@color/brand</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="postSplashScreenTheme">@style/Theme.XScanner</item>
+    </style>
+</resources>

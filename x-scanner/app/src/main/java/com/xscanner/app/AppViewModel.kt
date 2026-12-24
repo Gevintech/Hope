@@ -1,0 +1,617 @@
+package com.xscanner.app
+
+import android.app.Activity
+import android.app.Application
+import android.content.ContentValues
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.PointF
+import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.provider.OpenableColumns
+import android.util.Log
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.core.content.FileProvider
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
+import com.xscanner.app.ads.Rewards
+import com.xscanner.app.data.Doc
+import com.xscanner.app.data.Folder
+import com.xscanner.app.pdf.Filter
+import com.xscanner.app.pdf.ImageOps
+import com.xscanner.app.pdf.Ocr
+import com.xscanner.app.pdf.PageEdit
+import com.xscanner.app.pdf.PageRenderer
+import com.xscanner.app.pdf.PageSize
+import com.xscanner.app.pdf.PdfOps
+import com.xscanner.app.pdf.UserError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+sealed interface Screen {
+    data class Viewer(val docId: String) : Screen
+    data class Arrange(val docId: String) : Screen
+    data class Sign(val docId: String) : Screen
+    data class FolderView(val folderId: String) : Screen
+    data class Pick(val tool: Tool) : Screen
+    data class Crop(val photo: File) : Screen
+    data class IdPhoto(val photo: File) : Screen
+    data class TextResult(val name: String, val pages: List<String>) : Screen
+    data object Settings : Screen
+}
+
+sealed interface Sheet {
+    /** [tool] is null when the user opened the sheet from the crown. */
+    data class Pro(val tool: Tool?) : Sheet
+    data class Password(val doc: Doc, val wrong: Boolean = false, val then: () -> Unit) : Sheet
+    data class Options(val tool: Tool, val doc: Doc) : Sheet
+    data class Done(val title: String, val detail: String, val docs: List<Doc>) : Sheet
+}
+
+/** Things only the activity can do. */
+sealed interface Request {
+    data class Scan(val pageLimit: Int) : Request
+    data object PickImages : Request
+    data object PickPdfs : Request
+    data object PickPhoto : Request
+    data class SaveCopy(val name: String) : Request
+    data class Start(val intent: Intent) : Request
+}
+
+class AppViewModel(app: Application, private val saved: SavedStateHandle) : AndroidViewModel(app) {
+    private val library = (app as XApp).library
+    val rewards = (app as XApp).rewards
+    val state = library.state
+
+    private val prefs = app.getSharedPreferences("settings", Application.MODE_PRIVATE)
+    private val cache = app.cacheDir
+    private val openDir = File(cache, "open")
+    private val passwords = HashMap<String, String>()
+
+    val stack = mutableStateListOf<Screen>()
+    var sheet by mutableStateOf<Sheet?>(null)
+    var busy by mutableStateOf<String?>(null)
+        private set
+    var pageSize by mutableStateOf(PageSize.entries.getOrElse(prefs.getInt("pageSize", 0)) { PageSize.AUTO })
+        private set
+
+    private val requestQueue = Channel<Request>(Channel.UNLIMITED)
+    val requests = requestQueue.receiveAsFlow()
+    private val messageQueue = Channel<String>(Channel.UNLIMITED)
+    val messages = messageQueue.receiveAsFlow()
+
+    // These outlive the process: Android may kill the app while the camera is in front.
+    private var scanTool: Tool
+        get() = Tool.valueOf(saved["scanTool"] ?: Tool.SCAN_DOC.name)
+        set(v) { saved["scanTool"] = v.name }
+    private var appendTo: String?
+        get() = saved["appendTo"]
+        set(v) { saved["appendTo"] = v }
+    private var folderFor: String?
+        get() = saved["folderFor"]
+        set(v) { saved["folderFor"] = v }
+    private var savingDoc: String?
+        get() = saved["savingDoc"]
+        set(v) { saved["savingDoc"] = v }
+
+    init {
+        // Decrypted copies and shared files never survive a restart.
+        listOf("share", "work", "open").forEach { clear(File(cache, it)) }
+    }
+
+    // ---- navigation -----------------------------------------------------------------------
+
+    fun open(screen: Screen) { if (stack.lastOrNull() != screen) stack.add(screen) }
+
+    fun back() {
+        stack.removeLastOrNull()
+        if (stack.isEmpty() && busy == null) closeUnlocked()
+    }
+
+    private fun closeUnlocked() {
+        passwords.clear()
+        clear(openDir)
+    }
+
+    fun openDoc(doc: Doc) = withOpen(listOf(doc)) { open(Screen.Viewer(doc.id)) }
+
+    fun say(message: String) { messageQueue.trySend(message) }
+
+    // ---- tools ----------------------------------------------------------------------------
+
+    /** Entry point for every tool. [doc] skips the picker when a document is already open. */
+    fun use(tool: Tool, doc: Doc? = null) = gate(tool) {
+        when (tool.input) {
+            Input.SCANNER -> scan(tool)
+            Input.PHOTO -> { requestQueue.trySend(Request.PickPhoto) }
+            Input.IMAGES -> { appendTo = null; folderFor = null; requestQueue.trySend(Request.PickImages) }
+            Input.PDF -> if (doc != null) choose(tool, listOf(doc)) else open(Screen.Pick(tool))
+            Input.PDFS -> open(Screen.Pick(tool))
+        }
+    }
+
+    private var afterAd: (() -> Unit)? = null
+
+    private fun gate(tool: Tool, action: () -> Unit) {
+        if (!tool.pro || rewards.isPro) return action()
+        afterAd = action
+        sheet = Sheet.Pro(tool)
+    }
+
+    fun watchAd(activity: Activity) {
+        val hasTool = (sheet as? Sheet.Pro)?.tool != null
+        val action = afterAd.takeIf { hasTool }
+        afterAd = null
+        sheet = null
+        viewModelScope.launch {
+            busy = "Loading ad"
+            val outcome = try { rewards.watch(activity) } finally { busy = null }
+            when (outcome) {
+                Rewards.Outcome.EARNED -> { say("Pro tools are open for an hour"); action?.invoke() }
+                Rewards.Outcome.CLOSED_EARLY -> say("Watch the ad to the end to open Pro tools")
+                Rewards.Outcome.UNAVAILABLE ->
+                    if (action != null) { say("No ad available, so this one's on us"); action() }
+                    else say("No ad available right now. Try again in a moment.")
+            }
+        }
+    }
+
+    /** The user picked the input for [tool]. */
+    fun choose(tool: Tool, docs: List<Doc>) {
+        val doc = docs.firstOrNull() ?: return
+        if (tool == Tool.UNLOCK) {
+            if (!doc.locked) return say("${doc.name} isn't locked")
+            return withOpen(docs) {
+                leavePicker()
+                work("Removing password") {
+                    library.replace(doc.id, plain(doc).copyTo(temp(), overwrite = true))
+                    passwords.remove(doc.id)
+                    done("Password removed", "Anyone with the file can open it now.", listOf(library.doc(doc.id)!!))
+                }
+            }
+        }
+        if (tool == Tool.LOCK && doc.locked) return say("${doc.name} is already locked")
+        withOpen(docs) {
+            leavePicker()
+            when (tool) {
+                Tool.MERGE -> merge(docs)
+                Tool.ARRANGE -> open(Screen.Arrange(doc.id))
+                Tool.SIGN -> open(Screen.Sign(doc.id))
+                Tool.OCR -> readText(doc)
+                Tool.PDF_TO_WORD -> toWord(doc)
+                Tool.PDF_TO_IMAGE -> toImages(doc)
+                else -> sheet = Sheet.Options(tool, doc)
+            }
+        }
+    }
+
+    private fun leavePicker() { if (stack.lastOrNull() is Screen.Pick) stack.removeAt(stack.lastIndex) }
+
+    private fun merge(docs: List<Doc>) = work("Merging") {
+        val out = temp()
+        PdfOps.merge(docs.map(::plain), out)
+        val doc = library.add(out, "${docs.first().name} merged", docs.first().folderId)
+        done("Merged ${docs.size} files", pages(doc.pages), listOf(doc))
+    }
+
+    fun splitEvery(doc: Doc) = work("Splitting") {
+        val made = (0 until doc.realPages()).map { i ->
+            progress("Splitting", i, doc.realPages())
+            val out = temp()
+            PdfOps.arrange(plain(doc), listOf(PageEdit(i)), out)
+            library.add(out, "${doc.name} p${i + 1}", doc.folderId)
+        }
+        done("Split into ${made.size} files", "One PDF per page.", made)
+    }
+
+    fun extract(doc: Doc, pages: List<Int>) = work("Extracting") {
+        val out = temp()
+        PdfOps.arrange(plain(doc), pages.map { PageEdit(it) }, out)
+        val made = library.add(out, "${doc.name} extract", doc.folderId)
+        done("Pages extracted", pages(made.pages), listOf(made))
+    }
+
+    fun compress(doc: Doc, maxSide: Int, quality: Int) = work("Compressing") {
+        val out = temp()
+        if (!PdfOps.compress(plain(doc), maxSide, quality, out)) {
+            out.delete()
+            throw UserError("This PDF is already as small as this setting can make it.")
+        }
+        val made = library.add(out, "${doc.name} small", doc.folderId)
+        val saving = 100 - made.size * 100 / doc.size.coerceAtLeast(1)
+        done("$saving% smaller", "${size(doc.size)} down to ${size(made.size)}", listOf(made))
+    }
+
+    fun lock(doc: Doc, password: String) = work("Locking") {
+        val out = temp()
+        PdfOps.lock(plain(doc), password, out)
+        // The document may be on screen, so it stays readable until the user leaves it.
+        library.file(doc.id).copyTo(File(openDir.apply { mkdirs() }, "${doc.id}.pdf"), overwrite = true)
+        passwords[doc.id] = password
+        library.replace(doc.id, out)
+        done("PDF locked", "It needs the password to open, here and in any other app.", listOf(library.doc(doc.id)!!))
+    }
+
+    fun watermark(doc: Doc, text: String, opacity: Float, color: Int, tiled: Boolean) = work("Adding watermark") {
+        val out = temp()
+        PdfOps.watermark(plain(doc), text.trim(), opacity, color, tiled, out)
+        done("Watermark added", "Your original is unchanged.", listOf(library.add(out, "${doc.name} marked", doc.folderId)))
+    }
+
+    fun enhance(doc: Doc, filter: Filter) = repaint(doc, "Enhancing", "enhanced") { ImageOps.filter(it, filter) }
+    fun removeInk(doc: Doc) = repaint(doc, "Removing handwriting", "clean", ImageOps::removeInk)
+    fun removeMarks(doc: Doc) = repaint(doc, "Removing watermark", "clean", ImageOps::removeFaintMarks)
+
+    private fun repaint(doc: Doc, label: String, suffix: String, filter: (Bitmap) -> Bitmap) = work(label) {
+        val out = temp()
+        PdfOps.repaint(plain(doc), out, { i, n -> progress(label, i, n) }, filter)
+        done("All done", "Saved as a new file. Your original is unchanged.", listOf(library.add(out, "${doc.name} $suffix", doc.folderId)))
+    }
+
+    private fun recognise(doc: Doc): List<String> = PageRenderer(plain(doc)).use { r ->
+        List(r.pageCount) { i -> progress("Reading text", i, r.pageCount); Ocr.read(r.render(i, 2000)) }
+    }.also { if (it.all(String::isBlank)) throw UserError("No text found. Try a sharper scan with more light.") }
+
+    private fun readText(doc: Doc) = work("Reading text") {
+        val text = recognise(doc)
+        withContext(Dispatchers.Main) { open(Screen.TextResult(doc.name, text)) }
+    }
+
+    private fun toWord(doc: Doc) = work("Converting to Word") {
+        shareWord(doc.name, recognise(doc))
+    }
+
+    fun shareWordFile(name: String, pages: List<String>) = work("Converting to Word") { shareWord(name, pages) }
+
+    private fun shareWord(name: String, pages: List<String>) {
+        val file = shareFile(name, "docx")
+        Ocr.writeDocx(pages, file)
+        send(listOf(file), "application/vnd.openxmlformats-officedocument.wordprocessingml.document")
+    }
+
+    private fun toImages(doc: Doc) = work("Saving pictures") {
+        PageRenderer(plain(doc)).use { r ->
+            val files = List(r.pageCount) { i ->
+                progress("Saving pictures", i, r.pageCount)
+                shareFile("${doc.name} ${i + 1}", "jpg").also { f -> ImageOps.saveJpeg(r.render(i, 2000), f, 92) }
+            }
+            if (Build.VERSION.SDK_INT >= 29) {
+                files.forEach(::saveToGallery)
+                say(if (files.size == 1) "Picture saved to your gallery" else "${files.size} pictures saved to your gallery")
+            }
+            send(files, "image/jpeg")
+        }
+    }
+
+    private fun saveToGallery(file: File) {
+        if (Build.VERSION.SDK_INT < 29) return
+        val resolver = getApplication<Application>().contentResolver
+        val values = ContentValues().apply {
+            put(MediaStore.Images.Media.DISPLAY_NAME, file.name)
+            put(MediaStore.Images.Media.MIME_TYPE, "image/jpeg")
+            put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/X Scanner")
+        }
+        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values) ?: throw IOException("Gallery refused the picture")
+        resolver.openOutputStream(uri)!!.use { out -> file.inputStream().use { it.copyTo(out) } }
+    }
+
+    // ---- page editing ---------------------------------------------------------------------
+
+    fun arrange(doc: Doc, pages: List<PageEdit>) = work("Saving pages") {
+        val out = temp()
+        PdfOps.arrange(plain(doc), pages, out)
+        replace(doc, out)
+        withContext(Dispatchers.Main) { back() }
+        say("Pages saved")
+    }
+
+    fun sign(doc: Doc, page: Int, signature: Bitmap, x: Float, y: Float, w: Float, h: Float) = work("Signing") {
+        val out = temp()
+        PdfOps.stamp(plain(doc), page, signature, x, y, w, h, out)
+        val made = library.add(out, "${doc.name} signed", doc.folderId)
+        withContext(Dispatchers.Main) { back() }
+        done("Signed", "Saved as a new file. Your original is unchanged.", listOf(made))
+    }
+
+    /** Overwrites a document. A locked one stays locked with the same password. */
+    private fun replace(doc: Doc, pdf: File) {
+        val password = passwords[doc.id]
+        if (doc.locked && password != null) {
+            val locked = temp()
+            PdfOps.lock(pdf, password, locked)
+            library.replace(doc.id, locked)
+            pdf.copyTo(File(openDir, "${doc.id}.pdf"), overwrite = true)
+            pdf.delete()
+        } else {
+            library.replace(doc.id, pdf)
+        }
+    }
+
+    // ---- scanning and importing -----------------------------------------------------------
+
+    fun scan(tool: Tool = Tool.SCAN_DOC, into: Doc? = null, folderId: String? = null) {
+        scanTool = tool
+        appendTo = into?.id
+        folderFor = folderId
+        val limit = when (tool) { Tool.ID_CARD -> 2; Tool.PASSPORT -> 1; else -> 100 }
+        requestQueue.trySend(Request.Scan(limit))
+    }
+
+    /** Pages from the document scanner. */
+    fun scanned(uris: List<Uri>) = work("Saving scan") {
+        if (uris.isEmpty()) return@work
+        val resolver = getApplication<Application>().contentResolver
+        savePages(uris.map { uri ->
+            temp("jpg").also { f -> (resolver.openInputStream(uri) ?: throw IOException("Scan is gone")).use { i -> f.outputStream().use(i::copyTo) } }
+        })
+    }
+
+    private suspend fun savePages(jpegs: List<File>) {
+        val tool = scanTool
+        val target = appendTo?.let(library::doc)
+        val folder = folderFor
+        appendTo = null
+        folderFor = null
+        val out = temp()
+        val pages = if (tool != Tool.BOOK) jpegs else jpegs.flatMap { f ->
+            ImageOps.splitSpread(android.graphics.BitmapFactory.decodeFile(f.path)).map { half -> temp("jpg").also { ImageOps.saveJpeg(half, it, 92) } }
+        }
+        when (tool) {
+            Tool.ID_CARD -> PdfOps.cardSheet(pages, 85.6f, out)
+            Tool.PASSPORT -> PdfOps.cardSheet(pages, 125f, out)
+            else -> PdfOps.fromImages(pages, pageSize, out)
+        }
+        (pages + jpegs).forEach { it.delete() }
+        if (target != null) {
+            val merged = temp()
+            PdfOps.merge(listOf(plain(target), out), merged)
+            out.delete()
+            replace(target, merged)
+            say("Pages added")
+            return
+        }
+        val name = when (tool) { Tool.ID_CARD -> "ID card"; Tool.PASSPORT -> "Passport"; Tool.BOOK -> "Book"; else -> "Scan" }
+        val doc = library.add(out, "$name ${SimpleDateFormat("d MMM yyyy HH.mm", Locale.getDefault()).format(Date())}", folder)
+        withContext(Dispatchers.Main) { open(Screen.Viewer(doc.id)) }
+    }
+
+    /** Used when Google's document scanner isn't available: one photo, corners set by hand. */
+    fun photoForCrop(photo: File) = open(Screen.Crop(photo))
+
+    fun cropped(photo: File, corners: List<PointF>, filter: Filter?) = work("Saving scan") {
+        val source = ImageOps.decode(getApplication<Application>().contentResolver, Uri.fromFile(photo), 3000)
+        val flat = ImageOps.warp(source, corners.map { PointF(it.x * source.width, it.y * source.height) })
+        val jpeg = temp("jpg")
+        ImageOps.saveJpeg(if (filter == null) flat else ImageOps.filter(flat, filter), jpeg)
+        photo.delete()
+        withContext(Dispatchers.Main) { stack.removeAll { it is Screen.Crop } }
+        savePages(listOf(jpeg))
+    }
+
+    fun imagesPicked(uris: List<Uri>) = work("Creating PDF") {
+        if (uris.isEmpty()) return@work
+        val resolver = getApplication<Application>().contentResolver
+        val jpegs = uris.mapIndexed { i, uri ->
+            progress("Creating PDF", i, uris.size)
+            temp("jpg").also { f -> ImageOps.decode(resolver, uri, 2600).let { ImageOps.saveJpeg(it, f); it.recycle() } }
+        }
+        scanTool = Tool.SCAN_DOC
+        savePages(jpegs)
+    }
+
+    fun addImages(doc: Doc) { appendTo = doc.id; folderFor = null; requestQueue.trySend(Request.PickImages) }
+
+    fun photoPicked(uri: Uri?) = work("Opening photo") {
+        if (uri == null) return@work
+        val file = temp("jpg")
+        ImageOps.saveJpeg(ImageOps.decode(getApplication<Application>().contentResolver, uri, 2400), file, 95)
+        withContext(Dispatchers.Main) { open(Screen.IdPhoto(file)) }
+    }
+
+    fun idPhoto(crop: Bitmap, widthMm: Float, heightMm: Float) = work("Making photo sheet") {
+        val jpeg = temp("jpg")
+        ImageOps.saveJpeg(crop, jpeg, 95)
+        val out = temp()
+        val copies = PdfOps.photoSheet(jpeg, widthMm, heightMm, out)
+        jpeg.delete()
+        val doc = library.add(out, "ID photo ${widthMm.toInt()}x${heightMm.toInt()} mm")
+        withContext(Dispatchers.Main) { back() }
+        done("Photo sheet ready", "$copies photos on a 4 x 6 inch print. Print at 100% size.", listOf(doc))
+    }
+
+    fun importPdfs() { requestQueue.trySend(Request.PickPdfs) }
+
+    fun pdfsPicked(uris: List<Uri>, openWhenDone: Boolean = false) = work("Importing") {
+        val resolver = getApplication<Application>().contentResolver
+        val folder = (stack.lastOrNull() as? Screen.FolderView)?.folderId
+        var failed = 0
+        val added = uris.mapNotNull { uri ->
+            val file = temp()
+            try {
+                (resolver.openInputStream(uri) ?: throw IOException("No stream")).use { i -> file.outputStream().use(i::copyTo) }
+                library.add(file, displayName(uri), folder)
+            } catch (e: Exception) {
+                Log.w(TAG, "Import failed", e)
+                file.delete()
+                failed++
+                null
+            }
+        }
+        if (failed > 0) say(if (uris.size == 1) "That file isn't a PDF this app can read" else "$failed of ${uris.size} files couldn't be read")
+        else if (added.isNotEmpty() && !openWhenDone) say(if (added.size == 1) "File imported" else "${added.size} files imported")
+        if (openWhenDone && added.size == 1) withContext(Dispatchers.Main) { openDoc(added.first()) }
+    }
+
+    private fun displayName(uri: Uri): String {
+        val name = getApplication<Application>().contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+            ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: uri.lastPathSegment ?: "Imported"
+        return name.removeSuffix(".pdf").removeSuffix(".PDF")
+    }
+
+    /** A file opened or shared from another app. */
+    fun incoming(intent: Intent) {
+        @Suppress("DEPRECATION")
+        val uris: List<Uri> = when (intent.action) {
+            Intent.ACTION_VIEW -> listOfNotNull(intent.data)
+            Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> return
+        }.filter { it.scheme == "content" } // Never follow file:// links into our own storage.
+            .filterNot { it.authority == "${BuildConfig.APPLICATION_ID}.files" }
+        if (uris.isEmpty()) return
+        val resolver = getApplication<Application>().contentResolver
+        val (images, pdfs) = uris.partition { (resolver.getType(it) ?: intent.type).orEmpty().startsWith("image/") }
+        if (images.isNotEmpty() && pdfs.isNotEmpty()) return say("Share pictures and PDFs separately")
+        if (pdfs.isNotEmpty()) return pdfsPicked(pdfs, openWhenDone = true)
+        appendTo = null
+        folderFor = null
+        imagesPicked(images)
+    }
+
+    // ---- sharing --------------------------------------------------------------------------
+
+    fun share(docs: List<Doc>) = work("Preparing") {
+        send(docs.map { d -> shareFile(d.name, "pdf").also { library.file(d.id).copyTo(it, overwrite = true) } }, "application/pdf")
+    }
+
+    fun shareText(text: String) {
+        val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        requestQueue.trySend(Request.Start(Intent.createChooser(intent, null)))
+    }
+
+    private fun send(files: List<File>, type: String) {
+        val app = getApplication<Application>()
+        val uris = ArrayList(files.map { FileProvider.getUriForFile(app, "${BuildConfig.APPLICATION_ID}.files", it) })
+        val intent = if (uris.size == 1) Intent(Intent.ACTION_SEND).putExtra(Intent.EXTRA_STREAM, uris[0])
+        else Intent(Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
+        intent.setType(type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        intent.clipData = android.content.ClipData.newRawUri(null, uris[0]).apply { uris.drop(1).forEach { addItem(android.content.ClipData.Item(it)) } }
+        requestQueue.trySend(Request.Start(Intent.createChooser(intent, null)))
+    }
+
+    fun saveCopy(doc: Doc) { savingDoc = doc.id; requestQueue.trySend(Request.SaveCopy("${safeName(doc.name)}.pdf")) }
+
+    fun copyLocationPicked(uri: Uri?) = work("Saving") {
+        val id = savingDoc
+        savingDoc = null
+        if (uri == null || id == null) return@work
+        val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No stream")
+        out.use { o -> library.file(id).inputStream().use { it.copyTo(o) } }
+        say("Copy saved")
+    }
+
+    // ---- library --------------------------------------------------------------------------
+
+    fun rename(doc: Doc, name: String) = quietly { library.update(doc.id) { it.copy(name = name.trim()) } }
+    fun toggleFavorite(doc: Doc) = quietly { library.update(doc.id) { it.copy(favorite = !it.favorite) } }
+    fun move(docs: List<Doc>, folderId: String?) = quietly { docs.forEach { d -> library.update(d.id) { it.copy(folderId = folderId) } } }
+    fun delete(docs: List<Doc>) = quietly { library.delete(docs.mapTo(HashSet()) { it.id }) }
+    fun saveFolder(folder: Folder?, name: String, color: Int) = quietly {
+        library.saveFolder(folder?.copy(name = name.trim(), color = color) ?: Folder(UUID.randomUUID().toString(), name.trim(), color, System.currentTimeMillis()))
+    }
+    fun deleteFolder(folder: Folder) = quietly { library.deleteFolder(folder.id) }
+    fun thumb(doc: Doc) = library.thumb(doc.id)
+    fun choosePageSize(size: PageSize) { pageSize = size; prefs.edit().putInt("pageSize", size.ordinal).apply() }
+
+    /** The readable file behind a document: the decrypted copy if it is locked. */
+    fun plain(doc: Doc): File = if (doc.locked) File(openDir, "${doc.id}.pdf") else library.file(doc.id)
+
+    private fun Doc.realPages() = if (locked) PdfOps.pageCountOrNull(plain(this)) ?: 0 else pages
+
+    /** Runs [then] once every locked document in [docs] has been opened with its password. */
+    private fun withOpen(docs: List<Doc>, then: () -> Unit) {
+        val shut = docs.firstOrNull { it.locked && !plain(it).exists() } ?: return then()
+        sheet = Sheet.Password(shut) { withOpen(docs, then) }
+    }
+
+    fun tryPassword(request: Sheet.Password, password: String) = work("Opening") {
+        openDir.mkdirs()
+        val ok = PdfOps.unlock(library.file(request.doc.id), password, File(openDir, "${request.doc.id}.pdf"))
+        withContext(Dispatchers.Main) {
+            if (ok) {
+                passwords[request.doc.id] = password
+                sheet = null
+                busy = null
+                request.then()
+            } else {
+                sheet = request.copy(wrong = true)
+            }
+        }
+    }
+
+    // ---- plumbing -------------------------------------------------------------------------
+
+    private fun work(label: String, block: suspend () -> Unit) {
+        if (busy != null) return
+        busy = label
+        val job = viewModelScope.launch(Dispatchers.IO) {
+            try {
+                block()
+            } catch (e: UserError) {
+                say(e.message!!)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: OutOfMemoryError) {
+                Log.e(TAG, "$label failed", e)
+                say("This file is too big for the memory on this phone.")
+            } catch (e: Exception) {
+                Log.e(TAG, "$label failed", e)
+                say("$label didn't work. Your files are unchanged.")
+            }
+        }
+        current = job
+        job.invokeOnCompletion { viewModelScope.launch(Dispatchers.Main.immediate) { if (current === job) busy = null } }
+    }
+
+    private var current: kotlinx.coroutines.Job? = null
+
+    private fun quietly(block: () -> Unit) {
+        viewModelScope.launch(Dispatchers.IO) {
+            try { block() } catch (e: IOException) { Log.e(TAG, "Save failed", e); say("Couldn't save the change. Is storage full?") }
+        }
+    }
+
+    private suspend fun done(title: String, detail: String, docs: List<Doc>) = withContext(Dispatchers.Main) { sheet = Sheet.Done(title, detail, docs) }
+    private fun progress(label: String, i: Int, n: Int) { if (n > 1) busy = "$label ${i + 1} of $n" }
+    private fun temp(ext: String = "pdf") = File(PdfOps.tempDir.apply { mkdirs() }, "${UUID.randomUUID()}.$ext")
+    private fun shareFile(name: String, ext: String) = File(File(cache, "share/${UUID.randomUUID()}").apply { mkdirs() }, "${safeName(name)}.$ext")
+    private fun safeName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").take(100).ifBlank { "Document" }
+    private fun clear(dir: File) { dir.listFiles()?.forEach { it.deleteRecursively() } }
+
+    private companion object { const val TAG = "XScanner" }
+}
+
+fun pages(n: Int) = if (n == 1) "1 page" else "$n pages"
+
+fun size(bytes: Long): String = when {
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> "${bytes / 1024} KB"
+    else -> String.format(Locale.getDefault(), "%.1f MB", bytes / 1048576.0)
+}
+
+/** Parses "1-3, 5" into zero-based page numbers, or returns null if it isn't valid for [count] pages. */
+fun parsePages(text: String, count: Int): List<Int>? {
+    val parts = text.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+    if (parts.isEmpty()) return null
+    return parts.flatMap { part ->
+        val ends = part.split('-').map { it.trim().toIntOrNull() ?: return null }
+        val (a, b) = when (ends.size) { 1 -> ends[0] to ends[0]; 2 -> ends[0] to ends[1]; else -> return null }
+        if (a < 1 || b > count || a > b) return null
+        (a - 1 until b).toList()
+    }
+}
