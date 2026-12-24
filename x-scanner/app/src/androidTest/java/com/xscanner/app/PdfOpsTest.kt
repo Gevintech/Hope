@@ -4,10 +4,21 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.PointF
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.tom_roush.pdfbox.cos.COSStream
+import com.tom_roush.pdfbox.pdmodel.PDDocument
+import com.tom_roush.pdfbox.pdmodel.PDPage
+import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
+import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
+import com.tom_roush.pdfbox.pdmodel.font.PDType1Font
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDDocumentOutline
+import com.tom_roush.pdfbox.pdmodel.interactive.documentnavigation.outline.PDOutlineItem
+import com.tom_roush.pdfbox.text.PDFTextStripper
 import com.xscanner.app.pdf.Filter
 import com.xscanner.app.pdf.ImageOps
+import com.xscanner.app.pdf.Mark
 import com.xscanner.app.pdf.Ocr
 import com.xscanner.app.pdf.PageEdit
 import com.xscanner.app.pdf.PageRenderer
@@ -153,6 +164,60 @@ class PdfOpsTest {
             val doc = javax.xml.parsers.DocumentBuilderFactory.newInstance().newDocumentBuilder().parse(xml)
             assertTrue("a < b & c" in doc.documentElement.textContent)
         }
+    }
+
+    /** A PDF with selectable text and a bookmark that points at its page. */
+    private fun textPdf(secret: String, rotation: Int = 0) = file().also { out ->
+        PDDocument().use { doc ->
+            val page = PDPage(PDRectangle.A4)
+            page.rotation = rotation
+            doc.addPage(page)
+            PDPageContentStream(doc, page).use {
+                it.beginText(); it.setFont(PDType1Font.HELVETICA, 20f); it.newLineAtOffset(60f, 700f); it.showText(secret); it.endText()
+            }
+            val outline = PDDocumentOutline()
+            outline.addLast(PDOutlineItem().apply { title = "Start"; setDestination(page) })
+            doc.documentCatalog.documentOutline = outline
+            doc.save(out)
+        }
+    }
+
+    private fun everyStream(f: File) = PDDocument.load(f).use { doc ->
+        doc.document.objects.mapNotNull { it.`object` as? COSStream }.joinToString("\n") { s -> s.createInputStream().use { String(it.readBytes(), Charsets.ISO_8859_1) } }
+    }
+
+    @Test fun hiddenTextIsGoneFromTheFile() {
+        for (rotation in listOf(0, 90)) {
+            val source = textPdf("SECRET4711", rotation)
+            assertTrue("SECRET4711" in everyStream(source))
+            val out = file().also { PdfOps.annotate(source, listOf(Mark.Hide(0, .5f, .5f, .1f, .4f)), it) }
+            assertFalse("SECRET4711" in everyStream(out))
+            assertFalse("SECRET" in PDDocument.load(out).use { PDFTextStripper().getText(it) })
+            val (before, after) = source.page(0) to out.page(0)
+            assertEquals(before.width > before.height, after.width > after.height)
+            near(Color.BLACK, after.at(.3f, .45f))
+            near(Color.WHITE, after.at(.7f, .45f))
+        }
+    }
+
+    @Test fun marksLandWhereDrawnAndKeepText() {
+        for (rotation in listOf(0, 90)) {
+            val line = Mark.Stroke(0, listOf(PointF(.2f, .8f), PointF(.6f, .8f)), Color.RED, .02f, false)
+            val source = textPdf("KEEPME", rotation)
+            val out = file().also { PdfOps.annotate(source, listOf(line, Mark.Label(0, "سلام hi", .2f, .5f, .06f, Color.BLUE)), it) }
+            // Sideways text comes out one letter per line, so compare it without white space.
+            fun text(f: File) = PDDocument.load(f).use { PDFTextStripper().getText(it) }.filterNot(Char::isWhitespace)
+            assertEquals("KEEPME", text(source))
+            assertEquals("KEEPME", text(out))
+            near(Color.RED, out.page(0).at(.4f, .8f))
+            near(Color.WHITE, out.page(0).at(.8f, .8f))
+        }
+    }
+
+    @Test fun pagesAreNumbered() {
+        val source = file().also { PdfOps.fromImages(listOf(jpeg(Color.WHITE), jpeg(Color.WHITE)), PageSize.A4, it) }
+        val page = file().also { PdfOps.numberPages(source, it) }.let { f -> PageRenderer(f).use { it.render(1, 800) } }
+        assertTrue((300 until 500).any { x -> (page.height * 95 / 100 until page.height).any { y -> Color.red(page.getPixel(x, y)) < 120 } })
     }
 
     @Test fun pageRanges() {

@@ -18,24 +18,27 @@ Or open the `x-scanner` folder in Android Studio.
    test ads, which earn nothing. Debug builds always use test ads.
 2. **Consent form.** In AdMob, under Privacy & messaging, publish the European regulations message.
    The app shows it automatically where it is required.
-3. **Application ID.** `com.xscanner.app` in `app/build.gradle.kts` is a placeholder. Choose your own;
-   it can't change after the first release.
-4. **Upload key.** Create a key and a `keystore.properties` file next to this README (git ignores both):
+3. **Application ID.** `com.xscanner.app` in `app/build.gradle.kts` can't change after the first release,
+   so change it now if you want another.
+4. **Upload key.** `./gradlew :app:bundleRelease` signs the bundle with `upload.jks` and the passwords in
+   `keystore.properties`, both next to this README. Git ignores them; keep a backup somewhere safe.
+   In a fresh clone, copy both files back first, otherwise the build uses the debug key and Play rejects it:
 
        storeFile=upload.jks
        storePassword=...
        keyAlias=upload
        keyPassword=...
 
-   Then run `./gradlew :app:bundleRelease`. Without it, release builds carry the debug key and Play rejects them.
-5. **Play Console.** You need a privacy policy URL, "Contains ads" switched on, and a Data safety form
-   that declares what AdMob (device and advertising IDs) and ML Kit (usage diagnostics) collect.
-   Documents never leave the phone.
+   Raise `versionCode` in `app/build.gradle.kts` for every upload.
+5. **Privacy policy.** `PRIVACY_URL` in `gradle.properties` is the link in Settings. It points at
+   `PRIVACY.md` on the `main` branch, so it works once this code is merged there.
+6. **Play Console.** `store/LISTING.md` has the listing text, form answers and upload steps, with the
+   icon, feature graphic and screenshots beside it.
 
 ## How rewarded ads work
 
 Tools with `pro = true` in `Tools.kt` are opened by watching one ad, which opens all of them for an hour
-(`REWARD_MINUTES` in `ads/Rewards.kt`). Scanning, merging, signing, locking and sharing are always free.
+(`REWARD_MINUTES` in `ads/Rewards.kt`). Scanning, editing, merging, signing, locking and sharing are always free.
 If no ad can be loaded, the tool opens once anyway, so the app still works offline.
 
 ## Where things are
@@ -45,9 +48,10 @@ If no ad can be loaded, the tool opens once anyway, so the app still works offli
 | `Tools.kt` | Every tool: name, icon, group, free or Pro |
 | `AppViewModel.kt` | Navigation and what each tool does |
 | `pdf/PdfOps.kt` | Merge, split, reorder, sign, lock, watermark, compress |
+| `pdf/Marks.kt` | Text, pen, highlighter and hidden areas |
 | `pdf/ImageOps.kt` | Straightening, enhancing, handwriting and watermark removal |
 | `data/Library.kt` | Stored documents and folders |
-| `ui/` | Screens |
+| `ui/` | Screens (`Markup.kt` is the page editor) |
 
 Scanning uses Google's ML Kit document scanner, which needs Google Play services. On phones without it
 the app takes a photo and lets the user set the corners by hand.

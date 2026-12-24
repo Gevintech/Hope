@@ -205,6 +205,68 @@ object PdfOps {
             doc.save(out)
         }
 
+    /**
+     * Adds [marks] to the pages. A page with hidden areas is rebuilt as a picture and its old content is
+     * dropped, because a box drawn over text would leave the text in the file for anyone to copy.
+     */
+    fun annotate(file: File, marks: List<Mark>, out: File) = PageRenderer(file).use { renderer ->
+        load(file).use { doc ->
+            marks.groupBy { it.page }.forEach { (index, onPage) ->
+                val page = doc.getPage(index)
+                val ratio = renderer.ratios[index]
+                val hidden = onPage.filterIsInstance<Mark.Hide>()
+                if (hidden.isNotEmpty()) {
+                    val picture = renderer.render(index, 2000)
+                    val canvas = Canvas(picture)
+                    hidden.forEach { MarkPainter.draw(canvas, it, picture.width.toFloat(), picture.height.toFloat()) }
+                    val turned = page.rotation.mod(180) != 0
+                    val box = page.cropBox.let { if (turned) PDRectangle(it.height, it.width) else PDRectangle(it.width, it.height) }
+                    // Emptied in place: bookmarks can point at the page object and would keep a replaced one alive.
+                    val dict = page.cosObject
+                    val parent = dict.getItem(COSName.PARENT)
+                    dict.clear()
+                    dict.setItem(COSName.TYPE, COSName.PAGE)
+                    dict.setItem(COSName.PARENT, parent)
+                    val clean = PDPage(dict)
+                    clean.resources = PDResources()
+                    clean.mediaBox = box
+                    clean.cropBox = box
+                    clean.rotation = 0
+                    val image = JPEGFactory.createFromImage(doc, picture, 0.88f)
+                    PDPageContentStream(doc, clean).use { it.drawImage(image, 0f, 0f, box.width, box.height) }
+                    // Form values and accessibility text can repeat what was on the page.
+                    doc.documentCatalog.acroForm = null
+                    doc.documentCatalog.structureTreeRoot = null
+                }
+                val visible = onPage - hidden.toSet()
+                if (visible.isNotEmpty()) {
+                    val target = doc.getPage(index)
+                    val image = LosslessFactory.createFromImage(doc, MarkPainter.overlay(visible, ratio))
+                    PDPageContentStream(doc, target, AppendMode.APPEND, true, true).use { cs ->
+                        val (w, h) = cs.toVisualSpace(target)
+                        cs.drawImage(image, 0f, 0f, w, h)
+                    }
+                }
+            }
+            doc.save(out)
+        }
+    }
+
+    /** Prints "1 / 12" at the bottom of every page. */
+    fun numberPages(file: File, out: File) = load(file).use { doc ->
+        val total = doc.numberOfPages
+        doc.pages.forEachIndexed { i, page ->
+            val image = LosslessFactory.createFromImage(doc, textBitmap("${i + 1} / $total", 0xFF374151.toInt()))
+            PDPageContentStream(doc, page, AppendMode.APPEND, true, true).use { cs ->
+                val (w, h) = cs.toVisualSpace(page)
+                val ih = min(w, h) * 0.026f
+                val iw = ih * image.width / image.height
+                cs.drawImage(image, (w - iw) / 2, h * 0.02f, iw, ih)
+            }
+        }
+        doc.save(out)
+    }
+
     fun watermark(file: File, text: String, opacity: Float, color: Int, tiled: Boolean, out: File) = load(file).use { doc ->
         // Drawn as a picture so that any language works without embedding fonts.
         val mark = LosslessFactory.createFromImage(doc, textBitmap(text, color))

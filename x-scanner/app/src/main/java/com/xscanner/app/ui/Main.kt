@@ -409,7 +409,10 @@ fun PickScreen(vm: AppViewModel, library: LibraryState, tool: Tool) {
     var picked by remember { mutableStateOf(emptyList<String>()) }
     val docs = remember(library.docs) { library.docs.sortedByDescending { it.modified } }
     Column(Modifier.fillMaxSize()) {
-        Bar(tool.label, vm::back) { TextButton(vm::importPdfs) { Text("Import PDF") } }
+        Bar(tool.label, vm::back) {
+            if (tool == Tool.OCR) TextButton(vm::readPhoto) { Text("From photo") }
+            TextButton(vm::importPdfs) { Text("Import PDF") }
+        }
         Text(
             if (many) "Choose files in the order you want them joined." else "Choose a file.",
             Modifier.padding(horizontal = 20.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium,

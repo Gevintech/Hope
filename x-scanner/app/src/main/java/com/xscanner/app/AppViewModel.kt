@@ -25,6 +25,7 @@ import com.xscanner.app.data.Doc
 import com.xscanner.app.data.Folder
 import com.xscanner.app.pdf.Filter
 import com.xscanner.app.pdf.ImageOps
+import com.xscanner.app.pdf.Mark
 import com.xscanner.app.pdf.Ocr
 import com.xscanner.app.pdf.PageEdit
 import com.xscanner.app.pdf.PageRenderer
@@ -47,6 +48,9 @@ sealed interface Screen {
     data class Viewer(val docId: String) : Screen
     data class Arrange(val docId: String) : Screen
     data class Sign(val docId: String) : Screen
+    /** [start] is the drawing tool selected first. */
+    data class Markup(val docId: String, val start: Tool) : Screen
+    data class PlaceImage(val docId: String, val image: File) : Screen
     data class FolderView(val folderId: String) : Screen
     data class Pick(val tool: Tool) : Screen
     data class Crop(val photo: File) : Screen
@@ -105,6 +109,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private var folderFor: String?
         get() = saved["folderFor"]
         set(v) { saved["folderFor"] = v }
+    /** Where the next single photo goes: a document id, "text", or null for an ID photo. */
+    private var photoFor: String?
+        get() = saved["photoFor"]
+        set(v) { saved["photoFor"] = v }
     private var savingDoc: String?
         get() = saved["savingDoc"]
         set(v) { saved["savingDoc"] = v }
@@ -138,7 +146,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun use(tool: Tool, doc: Doc? = null) = gate(tool) {
         when (tool.input) {
             Input.SCANNER -> scan(tool)
-            Input.PHOTO -> { requestQueue.trySend(Request.PickPhoto) }
+            Input.PHOTO -> { photoFor = null; requestQueue.trySend(Request.PickPhoto) }
             Input.IMAGES -> { appendTo = null; folderFor = null; requestQueue.trySend(Request.PickImages) }
             Input.PDF -> if (doc != null) choose(tool, listOf(doc)) else open(Screen.Pick(tool))
             Input.PDFS -> open(Screen.Pick(tool))
@@ -192,6 +200,9 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                 Tool.MERGE -> merge(docs)
                 Tool.ARRANGE -> open(Screen.Arrange(doc.id))
                 Tool.SIGN -> open(Screen.Sign(doc.id))
+                Tool.ADD_TEXT, Tool.MARKUP, Tool.HIDE -> open(Screen.Markup(doc.id, tool))
+                Tool.ADD_IMAGE -> { photoFor = doc.id; requestQueue.trySend(Request.PickPhoto) }
+                Tool.PAGE_NUMBERS -> numberPages(doc)
                 Tool.OCR -> readText(doc)
                 Tool.PDF_TO_WORD -> toWord(doc)
                 Tool.PDF_TO_IMAGE -> toImages(doc)
@@ -201,6 +212,15 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     private fun leavePicker() { if (stack.lastOrNull() is Screen.Pick) stack.removeAt(stack.lastIndex) }
+
+    private fun numberPages(doc: Doc) = work("Adding page numbers") {
+        val out = temp()
+        PdfOps.numberPages(plain(doc), out)
+        done("Page numbers added", "Saved as a new file. Your original is unchanged.", listOf(library.add(out, "${doc.name} numbered", doc.folderId)))
+    }
+
+    /** Reads text straight from a picture, without making a PDF first. */
+    fun readPhoto() { photoFor = TEXT; requestQueue.trySend(Request.PickPhoto) }
 
     private fun merge(docs: List<Doc>) = work("Merging") {
         val out = temp()
@@ -320,12 +340,21 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         say("Pages saved")
     }
 
-    fun sign(doc: Doc, page: Int, signature: Bitmap, x: Float, y: Float, w: Float, h: Float) = work("Signing") {
+    fun sign(doc: Doc, page: Int, signature: Bitmap, x: Float, y: Float, w: Float, h: Float, isPicture: Boolean = false) = work("Saving") {
         val out = temp()
         PdfOps.stamp(plain(doc), page, signature, x, y, w, h, out)
-        val made = library.add(out, "${doc.name} signed", doc.folderId)
+        val made = library.add(out, "${doc.name} ${if (isPicture) "edited" else "signed"}", doc.folderId)
         withContext(Dispatchers.Main) { back() }
-        done("Signed", "Saved as a new file. Your original is unchanged.", listOf(made))
+        done(if (isPicture) "Image added" else "Signed", "Saved as a new file. Your original is unchanged.", listOf(made))
+    }
+
+    fun annotate(doc: Doc, marks: List<Mark>) = work("Saving changes") {
+        val out = temp()
+        PdfOps.annotate(plain(doc), marks, out)
+        val made = library.add(out, "${doc.name} edited", doc.folderId)
+        withContext(Dispatchers.Main) { back() }
+        val hid = marks.any { it is Mark.Hide }
+        done("Changes saved", if (hid) "What you covered is gone from the new file. Your original still has it." else "Saved as a new file. Your original is unchanged.", listOf(made))
     }
 
     /** Overwrites a document. A locked one stays locked with the same password. */
@@ -417,10 +446,19 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun addImages(doc: Doc) { appendTo = doc.id; folderFor = null; requestQueue.trySend(Request.PickImages) }
 
     fun photoPicked(uri: Uri?) = work("Opening photo") {
+        val target = photoFor
+        photoFor = null
         if (uri == null) return@work
+        if (target == TEXT) {
+            busy = "Reading text"
+            val text = Ocr.read(ImageOps.decode(getApplication<Application>().contentResolver, uri, 2600))
+            if (text.isBlank()) throw UserError("No text found. Try a sharper picture with more light.")
+            withContext(Dispatchers.Main) { leavePicker(); open(Screen.TextResult("Text from photo", listOf(text))) }
+            return@work
+        }
         val file = temp("jpg")
         ImageOps.saveJpeg(ImageOps.decode(getApplication<Application>().contentResolver, uri, 2400), file, 95)
-        withContext(Dispatchers.Main) { open(Screen.IdPhoto(file)) }
+        withContext(Dispatchers.Main) { open(if (target != null) Screen.PlaceImage(target, file) else Screen.IdPhoto(file)) }
     }
 
     fun idPhoto(crop: Bitmap, widthMm: Float, heightMm: Float) = work("Making photo sheet") {
@@ -488,6 +526,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun share(docs: List<Doc>) = work("Preparing") {
         send(docs.map { d -> shareFile(d.name, "pdf").also { library.file(d.id).copyTo(it, overwrite = true) } }, "application/pdf")
     }
+
+    fun browse(url: String) { requestQueue.trySend(Request.Start(Intent(Intent.ACTION_VIEW, Uri.parse(url)))) }
 
     fun shareText(text: String) {
         val intent = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
@@ -593,7 +633,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun safeName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").take(100).ifBlank { "Document" }
     private fun clear(dir: File) { dir.listFiles()?.forEach { it.deleteRecursively() } }
 
-    private companion object { const val TAG = "XScanner" }
+    private companion object { const val TAG = "XScanner"; const val TEXT = "text" }
 }
 
 fun pages(n: Int) = if (n == 1) "1 page" else "$n pages"

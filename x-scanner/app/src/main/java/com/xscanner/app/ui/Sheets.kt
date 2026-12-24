@@ -231,6 +231,7 @@ fun SettingsScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
                         "Pro tools are paid for by ads. Google's ad and scanning components use the internet and may collect device, ad and usage data. They never send your documents.",
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                TextButton({ vm.browse(BuildConfig.PRIVACY_URL) }, contentPadding = PaddingValues(0.dp)) { Text("Read the privacy policy") }
                 if (adChoices) TextButton({ activity?.let(vm.rewards::showPrivacyOptions) }, contentPadding = PaddingValues(0.dp)) { Text("Change ad privacy choices") }
             }
         }

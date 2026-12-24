@@ -54,6 +54,8 @@ fun App(vm: AppViewModel) {
         is Screen.Viewer -> library.docs.none { it.id == screen.docId }
         is Screen.Arrange -> library.docs.none { it.id == screen.docId }
         is Screen.Sign -> library.docs.none { it.id == screen.docId }
+        is Screen.Markup -> library.docs.none { it.id == screen.docId }
+        is Screen.PlaceImage -> library.docs.none { it.id == screen.docId }
         is Screen.FolderView -> library.folders.none { it.id == screen.folderId }
         else -> false
     }
@@ -68,6 +70,8 @@ fun App(vm: AppViewModel) {
                     is Screen.Viewer -> ViewerScreen(vm, library.docs.first { it.id == screen.docId }, library.folders)
                     is Screen.Arrange -> ArrangeScreen(vm, library.docs.first { it.id == screen.docId })
                     is Screen.Sign -> SignScreen(vm, library.docs.first { it.id == screen.docId })
+                    is Screen.Markup -> MarkupScreen(vm, library.docs.first { it.id == screen.docId }, screen.start)
+                    is Screen.PlaceImage -> PlaceImageScreen(vm, library.docs.first { it.id == screen.docId }, screen.image)
                     is Screen.FolderView -> FolderScreen(vm, library, library.folders.first { it.id == screen.folderId })
                     is Screen.Pick -> PickScreen(vm, library, screen.tool)
                     is Screen.Crop -> CropScreen(vm, screen.photo)

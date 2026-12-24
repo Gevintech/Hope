@@ -110,7 +110,7 @@ fun ViewerScreen(vm: AppViewModel, doc: Doc, folders: List<Folder>) = Column(Mod
                 }
             }
             Action("Pages", Icons.Rounded.GridView) { vm.open(Screen.Arrange(doc.id)) }
-            listOf(Tool.SIGN, Tool.OCR, Tool.ENHANCE, Tool.COMPRESS, Tool.WATERMARK, if (doc.locked) Tool.UNLOCK else Tool.LOCK, Tool.PDF_TO_WORD, Tool.PDF_TO_IMAGE, Tool.SPLIT)
+            listOf(Tool.SIGN, Tool.ADD_TEXT, Tool.MARKUP, Tool.HIDE, Tool.ADD_IMAGE, Tool.OCR, Tool.ENHANCE, Tool.COMPRESS, Tool.WATERMARK, if (doc.locked) Tool.UNLOCK else Tool.LOCK, Tool.PDF_TO_WORD, Tool.PDF_TO_IMAGE, Tool.SPLIT, Tool.PAGE_NUMBERS)
                 .forEach { t -> Action(t.label, t.icon) { vm.use(t, doc) } }
         }
     }

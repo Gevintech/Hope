@@ -7,7 +7,7 @@ import androidx.compose.material.icons.rounded.*
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 
-enum class Section(val title: String) { SCAN("Scan"), ORGANISE("Organize"), PROTECT("Sign and protect"), CONVERT("Convert"), CLEAN("Clean up") }
+enum class Section(val title: String) { SCAN("Scan"), EDIT("Edit"), ORGANISE("Organize"), PROTECT("Sign and protect"), CONVERT("Convert"), CLEAN("Clean up") }
 
 /** What the user chooses before a tool can run. */
 enum class Input { SCANNER, PHOTO, IMAGES, PDF, PDFS }
@@ -25,6 +25,12 @@ enum class Tool(val label: String, val section: Section, val input: Input, val i
     SPLIT("Split PDF", Section.ORGANISE, Input.PDF, Icons.AutoMirrored.Rounded.CallSplit, Violet),
     ARRANGE("Reorder pages", Section.ORGANISE, Input.PDF, Icons.Rounded.GridView, Blue),
     COMPRESS("Compress", Section.ORGANISE, Input.PDF, Icons.Rounded.Compress, Red, pro = true),
+
+    ADD_TEXT("Add text", Section.EDIT, Input.PDF, Icons.Rounded.Title, Blue),
+    MARKUP("Mark up", Section.EDIT, Input.PDF, Icons.Rounded.BorderColor, Amber),
+    HIDE("Hide content", Section.EDIT, Input.PDF, Icons.Rounded.VisibilityOff, Red),
+    ADD_IMAGE("Add image", Section.EDIT, Input.PDF, Icons.Rounded.AddPhotoAlternate, Green),
+    PAGE_NUMBERS("Page numbers", Section.EDIT, Input.PDF, Icons.Rounded.Pin, Violet),
 
     SIGN("Sign", Section.PROTECT, Input.PDF, Icons.Rounded.Draw, Orange),
     LOCK("Lock PDF", Section.PROTECT, Input.PDF, Icons.Rounded.Lock, Orange),

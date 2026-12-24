@@ -163,13 +163,14 @@ private fun draw(strokes: List<List<Offset>>, width: Float, ink: Color): Bitmap 
 }
 
 @Composable
-private fun ColumnScope.PlaceSignature(vm: AppViewModel, doc: Doc, pages: PageRenderer, signature: Bitmap, onRedraw: () -> Unit) {
-    var index by remember { mutableIntStateOf(pages.pageCount - 1) }
+private fun ColumnScope.PlaceSignature(vm: AppViewModel, doc: Doc, pages: PageRenderer, signature: Bitmap, onRedraw: (() -> Unit)?) {
+    val isPicture = onRedraw == null
+    var index by remember { mutableIntStateOf(if (isPicture) 0 else pages.pageCount - 1) }
     val ratio = pages.ratios[index]
     val aspect = signature.width.toFloat() / signature.height
     // Position and width as fractions of the page.
-    var width by remember { mutableFloatStateOf(0.36f) }
-    var at by remember { mutableStateOf(Offset(0.55f, 0.78f)) }
+    var width by remember { mutableFloatStateOf(if (isPicture) 0.5f else 0.36f) }
+    var at by remember { mutableStateOf(if (isPicture) Offset(0.25f, 0.3f) else Offset(0.55f, 0.78f)) }
     fun heightFor(w: Float) = w * ratio / aspect
     fun clamp() {
         val largest = minOf(1f, aspect / ratio)
@@ -178,8 +179,8 @@ private fun ColumnScope.PlaceSignature(vm: AppViewModel, doc: Doc, pages: PageRe
     }
     LaunchedEffect(index, signature) { clamp() }
 
-    Bar("Place signature", vm::back) {
-        Button({ vm.sign(doc, index, signature, at.x, at.y, width, heightFor(width)) }, Modifier.padding(end = 12.dp)) { Text("Save") }
+    Bar(if (isPicture) "Place image" else "Place signature", vm::back) {
+        Button({ vm.sign(doc, index, signature, at.x, at.y, width, heightFor(width), isPicture) }, Modifier.padding(end = 12.dp)) { Text("Save") }
     }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(20.dp), Alignment.Center) {
         val fitWidth = minOf(maxWidth, maxHeight * ratio)
@@ -193,7 +194,7 @@ private fun ColumnScope.PlaceSignature(vm: AppViewModel, doc: Doc, pages: PageRe
                     .size(fitWidth * width, fitWidth / ratio * heightFor(width))
                     .border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(4.dp))
                     .pointerInput(pw, ph) { detectDragGestures { c, d -> c.consume(); at += Offset(d.x / pw, d.y / ph); clamp() } },
-            ) { Image(signature.asImageBitmap(), "Signature. Drag to move.", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
+            ) { Image(signature.asImageBitmap(), if (isPicture) "Image. Drag to move." else "Signature. Drag to move.", Modifier.fillMaxSize(), contentScale = ContentScale.FillBounds) }
             Box(
                 Modifier.offset { IntOffset(((at.x + width) * pw - 22.dp.toPx()).roundToInt(), ((at.y + heightFor(width)) * ph - 22.dp.toPx()).roundToInt()) }
                     .size(44.dp).pointerInput(pw) { detectDragGestures { c, d -> c.consume(); width += d.x / pw; clamp() } },
@@ -204,12 +205,19 @@ private fun ColumnScope.PlaceSignature(vm: AppViewModel, doc: Doc, pages: PageRe
         }
     }
     Row(Modifier.fillMaxWidth().navigationBarsPadding().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
-        TextButton(onRedraw) { Text("New signature") }
+        if (onRedraw != null) TextButton(onRedraw) { Text("New signature") }
         Spacer(Modifier.weight(1f))
         IconButton({ index-- }, enabled = index > 0) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Previous page") }
         Text("${index + 1} / ${pages.pageCount}", style = MaterialTheme.typography.labelLarge)
         IconButton({ index++ }, enabled = index < pages.pageCount - 1) { Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Next page") }
     }
+}
+
+@Composable
+fun PlaceImageScreen(vm: AppViewModel, doc: Doc, image: File) = Column(Modifier.fillMaxSize()) {
+    val picture = rememberPhoto(vm, image)
+    val pages = rememberPages(vm, doc)
+    if (picture == null || pages == null) Bar("Place image", vm::back) else PlaceSignature(vm, doc, pages, picture, null)
 }
 
 // ---- manual crop ------------------------------------------------------------------------------
