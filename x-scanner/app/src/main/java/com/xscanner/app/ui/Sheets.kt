@@ -21,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
@@ -72,7 +73,9 @@ private fun ProSheet(vm: AppViewModel, tool: Tool?) {
     val minutes = proMinutes(vm)
     if (minutes > 0) Title("Pro tools are open", "$minutes minutes left. Watch another ad to go back to a full hour.")
     else Title(if (tool != null) "${tool.label} is a Pro tool" else "Open Pro tools", "Watch one short ad and every Pro tool is yours for ${if (REWARD_MINUTES == 60) "an hour" else "$REWARD_MINUTES minutes"}. No account, no payment.")
-    Tool.entries.filter { it.pro }.chunked(2).forEach { row ->
+    // One column on narrow screens or with large text, so names don't break mid-word.
+    val columns = LocalConfiguration.current.let { if (it.screenWidthDp / it.fontScale >= 340) 2 else 1 }
+    Tool.entries.filter { it.pro }.chunked(columns).forEach { row ->
         Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
             row.forEach { t ->
                 Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
