@@ -207,8 +207,8 @@ private fun Shooting(vm: AppViewModel, startWithSpread: Boolean) {
                 }
             }
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 10.dp), Arrangement.spacedBy(8.dp)) {
-                Toggle(if (spread) "Two pages per photo" else "One page per photo", spread) { spread = !spread }
-                Toggle(if (interval == 0) "Hands-free off" else "Every $interval s", interval > 0) { interval = Intervals[(Intervals.indexOf(interval) + 1) % Intervals.size] }
+                Toggle("Two pages", spread) { spread = !spread }
+                Toggle(if (interval == 0) "Hands-free" else "Every $interval s", interval > 0) { interval = Intervals[(Intervals.indexOf(interval) + 1) % Intervals.size] }
                 Toggle("Clean up", clean) { clean = !clean }
             }
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -216,8 +216,8 @@ private fun Shooting(vm: AppViewModel, startWithSpread: Boolean) {
                     IconButton(vm.book::undo, enabled = count > 0 && !taking) { Icon(Icons.AutoMirrored.Rounded.Undo, "Remove last photo", tint = if (count > 0) Color.White else Color.Gray) }
                 }
                 Box(
-                    Modifier.size(74.dp).border(4.dp, Color.White, CircleShape).padding(8.dp).clip(CircleShape).background(if (taking) Color.Gray else Color.White)
-                        .clickable(role = Role.Button, onClick = ::shoot).semantics { contentDescription = "Take photo" },
+                    Modifier.size(74.dp).clip(CircleShape).clickable(role = Role.Button, onClick = ::shoot).semantics { contentDescription = "Take photo" }
+                        .border(4.dp, Color.White, CircleShape).padding(8.dp).background(if (taking) Color.Gray else Color.White, CircleShape),
                 )
                 Box(Modifier.weight(1f), Alignment.CenterEnd) {
                     Button({ interval = 0; vm.finishBook() }, enabled = count > 0 && !taking, colors = ButtonDefaults.buttonColors(disabledContainerColor = Color.DarkGray, disabledContentColor = Color.LightGray)) { Text("Done") }
@@ -238,12 +238,14 @@ private fun Toggle(label: String, on: Boolean, onClick: () -> Unit) = FilterChip
 private fun Guide(spread: Boolean, tall: Boolean) = Box(Modifier.fillMaxSize()) {
     Canvas(Modifier.fillMaxSize()) {
         val m = BookScan.MARGIN
-        val line = Stroke(2.dp.toPx())
-        drawRect(Color.White, Offset(size.width * m, size.height * m), androidx.compose.ui.geometry.Size(size.width * (1 - 2 * m), size.height * (1 - 2 * m)), style = line)
-        if (spread) {
-            val dash = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))
-            if (tall) drawLine(Color.White, Offset(size.width * m, size.height / 2), Offset(size.width * (1 - m), size.height / 2), 2.dp.toPx(), pathEffect = dash)
-            else drawLine(Color.White, Offset(size.width / 2, size.height * m), Offset(size.width / 2, size.height * (1 - m)), 2.dp.toPx(), pathEffect = dash)
+        val dash = PathEffect.dashPathEffect(floatArrayOf(8.dp.toPx(), 6.dp.toPx()))
+        // White on a dark edge, so the frame shows on white paper too.
+        listOf(Color.Black.copy(alpha = 0.55f) to 5.dp.toPx(), Color.White to 2.dp.toPx()).forEach { (color, width) ->
+            drawRect(color, Offset(size.width * m, size.height * m), androidx.compose.ui.geometry.Size(size.width * (1 - 2 * m), size.height * (1 - 2 * m)), style = Stroke(width))
+            if (spread) {
+                if (tall) drawLine(color, Offset(size.width * m, size.height / 2), Offset(size.width * (1 - m), size.height / 2), width, pathEffect = dash)
+                else drawLine(color, Offset(size.width / 2, size.height * m), Offset(size.width / 2, size.height * (1 - m)), width, pathEffect = dash)
+            }
         }
     }
     if (spread) {
