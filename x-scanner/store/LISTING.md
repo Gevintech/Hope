@@ -58,7 +58,7 @@ Text extraction reads languages written in the Latin alphabet, such as English, 
 
 ## Release notes (max 500)
 
-First release of X Scanner: scan documents, IDs and books to PDF, then sign, edit, merge, compress, lock and extract text, all on your phone.
+First release of X Scanner: scan documents, IDs, receipts and whole books to PDF, then sign, edit, merge, compress, lock and extract text, all on your phone.
 
 ## Store settings
 
