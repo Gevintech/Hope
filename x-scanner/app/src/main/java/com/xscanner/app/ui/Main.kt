@@ -1,6 +1,8 @@
 package com.xscanner.app.ui
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -89,7 +91,7 @@ private fun Header(vm: AppViewModel, onSearch: () -> Unit) = Row(
     Text(buildAnnotatedString {
         withStyle(SpanStyle(color = MaterialTheme.colorScheme.primary)) { append("X") }
         append(" Scanner")
-    }, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+    }, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, autoSize = TextAutoSize.StepBased(10.sp, MaterialTheme.typography.headlineSmall.fontSize))
     val minutes = proMinutes(vm)
     Row(
         Modifier.clip(CircleShape).background(Crown.copy(alpha = 0.14f)).clickable { vm.sheet = Sheet.Pro(null) }
@@ -134,21 +136,27 @@ private val navSpace = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bot
 
 @Composable
 private fun HomeTab(vm: AppViewModel, library: LibraryState, onTab: (MainTab) -> Unit) {
+    val columns = tileColumns()
     val quick = listOf(Tool.SCAN_DOC, Tool.ID_CARD, Tool.IMAGE_TO_PDF, Tool.OCR, Tool.MERGE, Tool.SIGN, Tool.COMPRESS)
     val locked = proMinutes(vm) == 0
     val recent = remember(library.docs) { library.docs.sortedByDescending { it.modified }.take(8) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = navSpace, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp)).padding(horizontal = 8.dp, vertical = 10.dp)) {
-                Row { quick.take(4).forEach { t -> ToolTile(t, locked, Modifier.weight(1f)) { vm.use(t) } } }
-                Row {
-                    quick.drop(4).forEach { t -> ToolTile(t, locked, Modifier.weight(1f)) { vm.use(t) } }
-                    Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onTab(MainTab.TOOLS) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Box(Modifier.size(54.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
-                            Icon(Icons.Rounded.MoreHoriz, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                // The empty slot after the last tool holds "All tools".
+                (quick + null).chunked(columns).forEach { row ->
+                    Row {
+                        row.forEach { t ->
+                            if (t != null) ToolTile(t, locked, Modifier.weight(1f)) { vm.use(t) }
+                            else Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).clickable { onTab(MainTab.TOOLS) }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                                Box(Modifier.size(54.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(16.dp)), contentAlignment = Alignment.Center) {
+                                    Icon(Icons.Rounded.MoreHoriz, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                Spacer(Modifier.height(8.dp))
+                                Text("All tools", style = MaterialTheme.typography.labelMedium, minLines = 2)
+                            }
                         }
-                        Spacer(Modifier.height(8.dp))
-                        Text("All tools", style = MaterialTheme.typography.labelMedium, minLines = 2)
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -173,15 +181,16 @@ private fun HomeTab(vm: AppViewModel, library: LibraryState, onTab: (MainTab) ->
 
 @Composable
 private fun ToolsTab(vm: AppViewModel) {
+    val columns = tileColumns()
     val locked = proMinutes(vm) == 0
     LazyColumn(Modifier.fillMaxSize(), contentPadding = navSpace, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(Section.entries.toList()) { section ->
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp)).padding(horizontal = 8.dp, vertical = 14.dp)) {
                 Text(section.title, Modifier.padding(start = 12.dp, bottom = 6.dp), style = MaterialTheme.typography.titleMedium)
-                Tool.entries.filter { it.section == section }.chunked(4).forEach { row ->
+                Tool.entries.filter { it.section == section }.chunked(columns).forEach { row ->
                     Row {
                         row.forEach { t -> ToolTile(t, locked, Modifier.weight(1f)) { vm.use(t) } }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }

@@ -107,7 +107,7 @@ These cover what Google documents for AdMob and ML Kit. Compare them with Google
 
 ## Upload checklist
 
-1. Put your AdMob app ID and rewarded ad unit ID in `gradle.properties`, then build the bundle again.
+1. In AdMob, add your phone as a test device, and publish the European regulations message under Privacy & messaging.
 2. Merge this branch so the privacy policy address works.
 3. In Play Console, create the app and accept Play App Signing.
 4. New personal developer accounts must run a closed test first: at least 12 testers for 14 days in a row. Organization accounts are exempt.

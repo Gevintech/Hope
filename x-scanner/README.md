@@ -13,9 +13,9 @@ Or open the `x-scanner` folder in Android Studio.
 
 ## Before you publish
 
-1. **AdMob.** Create an app and a *Rewarded* ad unit at admob.google.com, then put both IDs in
-   `gradle.properties` (`ADMOB_APP_ID`, `ADMOB_REWARDED_ID`). Until then the app shows Google's
-   test ads, which earn nothing. Debug builds always use test ads.
+1. **AdMob.** `gradle.properties` holds the live app ID and rewarded ad unit ID used by release builds.
+   Debug builds always use Google's test ads. Before you watch ads in a release build yourself, add your
+   phone as a test device in AdMob, because watching your own live ads can get the account suspended.
 2. **Consent form.** In AdMob, under Privacy & messaging, publish the European regulations message.
    The app shows it automatically where it is required.
 3. **Application ID.** `com.gevintech.xscanner` in `app/build.gradle.kts` matches the app in Play Console. Don't change it.

@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -44,6 +45,10 @@ fun Bar(title: String, onBack: () -> Unit, actions: @Composable RowScope.() -> U
     actions = actions,
     colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
 )
+
+/** Tools per row: fewer on narrow screens or with large text, so names don't break mid-word. */
+@Composable
+fun tileColumns() = LocalConfiguration.current.let { it.screenWidthDp / it.fontScale }.let { if (it >= 310) 4 else if (it >= 230) 3 else 2 }
 
 @Composable
 fun ToolTile(tool: Tool, locked: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
