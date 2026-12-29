@@ -9,6 +9,7 @@ import android.graphics.PointF
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.provider.OpenableColumns
 import android.util.Log
@@ -43,6 +44,8 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 
 sealed interface Screen {
     data class Viewer(val docId: String) : Screen
@@ -64,16 +67,21 @@ sealed interface Sheet {
     data class Pro(val tool: Tool?) : Sheet
     data class Password(val doc: Doc, val wrong: Boolean = false, val then: () -> Unit) : Sheet
     data class Options(val tool: Tool, val doc: Doc) : Sheet
+    /** What to scan, from the camera button. */
+    data object Scan : Sheet
     data class Done(val title: String, val detail: String, val docs: List<Doc>) : Sheet
 }
 
 /** Things only the activity can do. */
 sealed interface Request {
     data class Scan(val pageLimit: Int) : Request
+    /** One photo with the phone's own camera app, for phones without Google's scanner. */
+    data object Camera : Request
     data object PickImages : Request
     data object PickPdfs : Request
     data object PickPhoto : Request
     data class SaveCopy(val name: String) : Request
+    data class SaveBackup(val name: String) : Request
     data class Start(val intent: Intent) : Request
 }
 
@@ -82,7 +90,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     val rewards = (app as XApp).rewards
     val state = library.state
 
-    private val prefs = app.getSharedPreferences("settings", Application.MODE_PRIVATE)
+    val settings = Settings(app)
     private val cache = app.cacheDir
     private val openDir = File(cache, "open")
     private val passwords = HashMap<String, String>()
@@ -91,8 +99,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     var sheet by mutableStateOf<Sheet?>(null)
     var busy by mutableStateOf<String?>(null)
         private set
-    var pageSize by mutableStateOf(PageSize.entries.getOrElse(prefs.getInt("pageSize", 0)) { PageSize.AUTO })
+    /** True while the app lock hides everything. */
+    var hidden by mutableStateOf(settings.appLock)
         private set
+    private var leftAt = 0L
 
     private val requestQueue = Channel<Request>(Channel.UNLIMITED)
     val requests = requestQueue.receiveAsFlow()
@@ -117,7 +127,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         get() = saved["savingDoc"]
         set(v) { saved["savingDoc"] = v }
 
+    /** Pages photographed so far, when pages are taken one at a time with the camera app. */
+    private var batch: List<String>
+        get() = saved.get<ArrayList<String>>("batch").orEmpty()
+        set(v) { saved["batch"] = ArrayList(v) }
+    private val batchDir = File(cache, "batch")
+
     init {
+        if (batch.isEmpty()) clear(batchDir)
         // Decrypted copies and shared files never survive a restart.
         listOf("share", "work", "open").forEach { clear(File(cache, it)) }
     }
@@ -127,6 +144,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun open(screen: Screen) { if (stack.lastOrNull() != screen) stack.add(screen) }
 
     fun back() {
+        // Leaving the camera part-way keeps the pages already taken.
+        if (stack.lastOrNull() is Screen.Crop && batch.isNotEmpty()) return finishBatch()
         stack.removeLastOrNull()
         if (stack.isEmpty() && busy == null) closeUnlocked()
     }
@@ -140,7 +159,19 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun say(message: String) { messageQueue.trySend(message) }
 
+    // ---- app lock -------------------------------------------------------------------------
+
+    fun appLeft() { leftAt = SystemClock.elapsedRealtime() }
+
+    /** A short trip, such as to the camera or a file picker, doesn't lock the app. */
+    fun appEntered() { if (settings.appLock && leftAt > 0 && SystemClock.elapsedRealtime() - leftAt > LOCK_AFTER_MS) hidden = true }
+
+    fun unlockApp() { hidden = false }
+
     // ---- tools ----------------------------------------------------------------------------
+
+    /** The camera button. */
+    fun startScan() { if (settings.scanMenu) sheet = Sheet.Scan else use(Tool.SCAN_DOC) }
 
     /** Entry point for every tool. [doc] skips the picker when a document is already open. */
     fun use(tool: Tool, doc: Doc? = null) = gate(tool) {
@@ -377,17 +408,35 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         scanTool = tool
         appendTo = into?.id
         folderFor = folderId
-        val limit = when (tool) { Tool.ID_CARD -> 2; Tool.PASSPORT -> 1; else -> 100 }
-        requestQueue.trySend(Request.Scan(limit))
+        batch = emptyList()
+        clear(batchDir)
+        requestQueue.trySend(Request.Scan(pageLimit))
     }
+
+    private val pageLimit get() = when (scanTool) { Tool.ID_CARD -> 2; Tool.PASSPORT, Tool.ONE_PAGE -> 1; else -> 100 }
+
+    /** The filter that suits what is being scanned, or null to leave pictures alone. */
+    val scanFilter: Filter? get() = when (scanTool) { Tool.RECEIPT -> Filter.GRAY; Tool.WHITEBOARD -> Filter.MAGIC; else -> settings.scanColor.filter }
 
     /** Pages from the document scanner. */
     fun scanned(uris: List<Uri>) = work("Saving scan") {
         if (uris.isEmpty()) return@work
         val resolver = getApplication<Application>().contentResolver
-        savePages(uris.map { uri ->
-            temp("jpg").also { f -> (resolver.openInputStream(uri) ?: throw IOException("Scan is gone")).use { i -> f.outputStream().use(i::copyTo) } }
+        val filter = scanFilter
+        savePages(uris.mapIndexed { i, uri ->
+            progress("Saving scan", i, uris.size)
+            temp("jpg").also { f ->
+                (resolver.openInputStream(uri) ?: throw IOException("Scan is gone")).use { input -> f.outputStream().use(input::copyTo) }
+                if (filter != null) ImageOps.saveJpeg(ImageOps.filter(ImageOps.decode(resolver, Uri.fromFile(f), 3000), filter), f, 92)
+            }
         })
+    }
+
+    /** Brings a picture down to the size chosen in Settings. */
+    private fun shrink(jpeg: File) {
+        val quality = settings.quality
+        val side = quality.maxSide ?: return
+        ImageOps.saveJpeg(ImageOps.decode(getApplication<Application>().contentResolver, Uri.fromFile(jpeg), side), jpeg, quality.jpeg)
     }
 
     private suspend fun savePages(jpegs: List<File>) {
@@ -396,14 +445,17 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         val folder = folderFor
         appendTo = null
         folderFor = null
+        batch = emptyList()
         val out = temp()
         val pages = if (tool != Tool.BOOK) jpegs else jpegs.flatMap { f ->
             ImageOps.splitSpread(android.graphics.BitmapFactory.decodeFile(f.path)).map { half -> temp("jpg").also { ImageOps.saveJpeg(half, it, 92) } }
         }
+        pages.forEach(::shrink)
         when (tool) {
             Tool.ID_CARD -> PdfOps.cardSheet(pages, 85.6f, out)
             Tool.PASSPORT -> PdfOps.cardSheet(pages, 125f, out)
-            else -> PdfOps.fromImages(pages, pageSize, out)
+            Tool.RECEIPT -> PdfOps.fromImages(pages, PageSize.AUTO, out) // Receipts are long and narrow.
+            else -> PdfOps.fromImages(pages, settings.pageSize, out)
         }
         (pages + jpegs).forEach { it.delete() }
         if (target != null) {
@@ -414,22 +466,45 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             say("Pages added")
             return
         }
-        val name = when (tool) { Tool.ID_CARD -> "ID card"; Tool.PASSPORT -> "Passport"; Tool.BOOK -> "Book"; else -> "Scan" }
-        val doc = library.add(out, "$name ${SimpleDateFormat("d MMM yyyy HH.mm", Locale.getDefault()).format(Date())}", folder)
+        val name = when (tool) { Tool.ID_CARD -> "ID card"; Tool.PASSPORT -> "Passport"; Tool.BOOK -> "Book"; Tool.RECEIPT -> "Receipt"; Tool.WHITEBOARD -> "Whiteboard"; else -> "Scan" }
+        val doc = library.add(out, settings.nameStyle.name(name), folder)
         withContext(Dispatchers.Main) { open(Screen.Viewer(doc.id)) }
+        if (tool == Tool.SCAN_TEXT) {
+            val text = recognise(doc)
+            withContext(Dispatchers.Main) { open(Screen.TextResult(doc.name, text)) }
+        }
     }
 
-    /** Used when Google's document scanner isn't available: one photo, corners set by hand. */
+    /** Used when Google's document scanner isn't available: one photo at a time, corners set by hand. */
     fun photoForCrop(photo: File) = open(Screen.Crop(photo))
 
-    fun cropped(photo: File, corners: List<PointF>, filter: Filter?) = work("Saving scan") {
+    /** Pages already taken in this scan, and whether there is room for another after the current one. */
+    val pagesTaken get() = batch.size
+    val canTakeMore get() = batch.size + 1 < pageLimit
+
+    /** [another] opens the camera again for the next page; otherwise every page so far becomes one PDF. */
+    fun cropped(photo: File, corners: List<PointF>, filter: Filter?, another: Boolean = false) = work("Saving scan") {
         val source = ImageOps.decode(getApplication<Application>().contentResolver, Uri.fromFile(photo), 3000)
         val flat = ImageOps.warp(source, corners.map { PointF(it.x * source.width, it.y * source.height) })
-        val jpeg = temp("jpg")
+        val jpeg = File(batchDir.apply { mkdirs() }, "${UUID.randomUUID()}.jpg")
         ImageOps.saveJpeg(if (filter == null) flat else ImageOps.filter(flat, filter), jpeg)
         photo.delete()
+        val taken = batch + jpeg.path
         withContext(Dispatchers.Main) { stack.removeAll { it is Screen.Crop } }
-        savePages(listOf(jpeg))
+        if (another) {
+            batch = taken
+            requestQueue.trySend(Request.Camera)
+        } else savePages(taken.map(::File))
+    }
+
+    /** The camera was closed without a photo. */
+    fun cameraClosed() { if (batch.isNotEmpty()) finishBatch() }
+
+    private fun finishBatch() {
+        stack.removeAll { it is Screen.Crop }
+        val taken = batch.map(::File).filter { it.exists() }
+        batch = emptyList()
+        if (taken.isNotEmpty()) work("Saving scan") { savePages(taken) }
     }
 
     fun imagesPicked(uris: List<Uri>) = work("Creating PDF") {
@@ -555,6 +630,30 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         say("Copy saved")
     }
 
+    fun backUp() {
+        if (state.value.docs.isEmpty()) return say("Nothing to back up yet")
+        requestQueue.trySend(Request.SaveBackup("X Scanner ${SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())}.zip"))
+    }
+
+    fun backupLocationPicked(uri: Uri?) = work("Backing up") {
+        if (uri == null) return@work
+        val (docs, folders) = state.value
+        val out = getApplication<Application>().contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No stream")
+        val names = HashSet<String>()
+        ZipOutputStream(out.buffered()).use { zip ->
+            docs.forEachIndexed { i, doc ->
+                progress("Backing up", i, docs.size)
+                val folder = folders.find { it.id == doc.folderId }?.let { "${safeName(it.name)}/" }.orEmpty()
+                val base = folder + safeName(doc.name)
+                val name = generateSequence(1) { it + 1 }.map { if (it == 1) base else "$base ($it)" }.first { names.add(it.lowercase()) }
+                zip.putNextEntry(ZipEntry("$name.pdf"))
+                library.file(doc.id).inputStream().use { it.copyTo(zip) }
+                zip.closeEntry()
+            }
+        }
+        say(if (docs.size == 1) "1 file backed up" else "${docs.size} files backed up")
+    }
+
     // ---- library --------------------------------------------------------------------------
 
     fun rename(doc: Doc, name: String) = quietly { library.update(doc.id) { it.copy(name = name.trim()) } }
@@ -566,7 +665,6 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
     fun deleteFolder(folder: Folder) = quietly { library.deleteFolder(folder.id) }
     fun thumb(doc: Doc) = library.thumb(doc.id)
-    fun choosePageSize(size: PageSize) { pageSize = size; prefs.edit().putInt("pageSize", size.ordinal).apply() }
 
     /** The readable file behind a document: the decrypted copy if it is locked. */
     fun plain(doc: Doc): File = if (doc.locked) File(openDir, "${doc.id}.pdf") else library.file(doc.id)
@@ -633,7 +731,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private fun safeName(name: String) = name.replace(Regex("[\\\\/:*?\"<>|\\p{Cntrl}]"), "_").take(100).ifBlank { "Document" }
     private fun clear(dir: File) { dir.listFiles()?.forEach { it.deleteRecursively() } }
 
-    private companion object { const val TAG = "XScanner"; const val TEXT = "text" }
+    private companion object { const val TAG = "XScanner"; const val TEXT = "text"; const val LOCK_AFTER_MS = 60_000L }
 }
 
 fun pages(n: Int) = if (n == 1) "1 page" else "$n pages"

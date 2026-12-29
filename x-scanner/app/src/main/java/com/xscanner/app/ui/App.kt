@@ -20,6 +20,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -62,7 +63,8 @@ fun App(vm: AppViewModel) {
     LaunchedEffect(gone, screen) { if (gone) vm.back() }
 
     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
-        CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
+        // Under the lock the screens stay composed, which keeps unsaved edits, but can't be read out.
+        Box(if (vm.hidden) Modifier.fillMaxSize().clearAndSetSemantics {} else Modifier.fillMaxSize()) { CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             // The tabs stay composed under other screens, which keeps their scroll position.
             MainTabs(vm, library, tab, active = screen == null) { tab = it }
             if (screen != null && !gone) Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
@@ -80,9 +82,10 @@ fun App(vm: AppViewModel) {
                     Screen.Settings -> SettingsScreen(vm)
                 }
             }
-            Sheets(vm)
-        }
+            if (!vm.hidden) Sheets(vm)
+        } }
         vm.busy?.let { BusyOverlay(it) }
+        if (vm.hidden) LockScreen(vm)
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).navigationBarsPadding().imePadding().padding(bottom = 88.dp))
     }
 }
@@ -114,12 +117,13 @@ private fun Launchers(vm: AppViewModel) {
     val camera = rememberLauncherForActivityResult(TakePicture()) { ok ->
         val photo = photoPath?.let(::File)
         photoPath = null
-        if (ok && photo != null) vm.photoForCrop(photo) else photo?.delete()
+        if (ok && photo != null) vm.photoForCrop(photo) else { photo?.delete(); vm.cameraClosed() }
     }
     val images = rememberLauncherForActivityResult(PickMultipleVisualMedia(50)) { vm.imagesPicked(it) }
     val photo = rememberLauncherForActivityResult(PickVisualMedia()) { vm.photoPicked(it) }
     val pdfs = rememberLauncherForActivityResult(OpenMultipleDocuments()) { if (it.isNotEmpty()) vm.pdfsPicked(it) }
     val saveCopy = rememberLauncherForActivityResult(CreateDocument("application/pdf")) { vm.copyLocationPicked(it) }
+    val saveBackup = rememberLauncherForActivityResult(CreateDocument("application/zip")) { vm.backupLocationPicked(it) }
 
     fun plainCamera() {
         val file = File(File(activity.cacheDir, "camera").apply { mkdirs() }, "${System.currentTimeMillis()}.jpg")
@@ -143,10 +147,12 @@ private fun Launchers(vm: AppViewModel) {
                             .addOnSuccessListener { scanner.launch(IntentSenderRequest.Builder(it).build()) }
                             .addOnFailureListener { plainCamera() } // No Google Play services, or too little memory.
                     }
+                    Request.Camera -> plainCamera()
                     Request.PickImages -> images.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
                     Request.PickPhoto -> photo.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
                     Request.PickPdfs -> pdfs.launch(arrayOf("application/pdf"))
                     is Request.SaveCopy -> saveCopy.launch(request.name)
+                    is Request.SaveBackup -> saveBackup.launch(request.name)
                     is Request.Start -> activity.startActivity(request.intent)
                 }
             } catch (e: ActivityNotFoundException) {

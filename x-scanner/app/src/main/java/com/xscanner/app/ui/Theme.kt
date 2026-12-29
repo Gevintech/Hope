@@ -1,6 +1,5 @@
 package com.xscanner.app.ui
 
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
@@ -68,8 +67,8 @@ private val Type = Typography(
 )
 
 @Composable
-fun XTheme(content: @Composable () -> Unit) = MaterialTheme(
-    colorScheme = if (isSystemInDarkTheme()) Dark else Light,
+fun XTheme(dark: Boolean, content: @Composable () -> Unit) = MaterialTheme(
+    colorScheme = if (dark) Dark else Light,
     typography = Type,
     shapes = Shapes(small = RoundedCornerShape(10.dp), medium = RoundedCornerShape(16.dp), large = RoundedCornerShape(20.dp), extraLarge = RoundedCornerShape(28.dp)),
     content = content,

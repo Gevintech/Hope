@@ -47,6 +47,7 @@ import com.xscanner.app.AppViewModel
 import com.xscanner.app.Screen
 import com.xscanner.app.Section
 import com.xscanner.app.Sheet
+import com.xscanner.app.Sort
 import com.xscanner.app.Tool
 import com.xscanner.app.data.Doc
 import com.xscanner.app.data.Folder
@@ -80,7 +81,7 @@ fun MainTabs(vm: AppViewModel, library: LibraryState, tab: MainTab, active: Bool
                 MainTab.TOOLS -> ToolsTab(vm)
             }
         }
-        BottomNav(tab, onTab, Modifier.align(Alignment.BottomCenter)) { vm.use(Tool.SCAN_DOC) }
+        BottomNav(tab, onTab, Modifier.align(Alignment.BottomCenter), vm::startScan)
     }
 }
 
@@ -170,7 +171,7 @@ private fun HomeTab(vm: AppViewModel, library: LibraryState, onTab: (MainTab) ->
         if (recent.isEmpty()) item {
             Empty(Icons.Rounded.DocumentScanner, "Scan your first document", "Point the camera at a page and the edges are found for you.") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Button({ vm.use(Tool.SCAN_DOC) }) { Text("Scan") }
+                    Button(vm::startScan) { Text("Scan") }
                     OutlinedButton(vm::importPdfs) { Text("Import PDF") }
                 }
             }
@@ -199,13 +200,6 @@ private fun ToolsTab(vm: AppViewModel) {
 }
 
 private enum class FileTab(val label: String) { ALL("All files"), FOLDERS("Folders"), FAVORITES("Favorites") }
-enum class Sort(val label: String, val by: Comparator<Doc>) {
-    NEWEST("Newest first", compareByDescending { it.modified }),
-    OLDEST("Oldest first", compareBy { it.modified }),
-    NAME("Name", compareBy(String.CASE_INSENSITIVE_ORDER) { it.name }),
-    SIZE("Largest first", compareByDescending { it.size }),
-}
-
 @Composable
 private fun FilesTab(vm: AppViewModel, library: LibraryState, searching: Boolean, active: Boolean, onSearching: (Boolean) -> Unit) {
     var tab by rememberSaveable { mutableStateOf(FileTab.ALL) }
@@ -237,7 +231,7 @@ private fun FilesTab(vm: AppViewModel, library: LibraryState, searching: Boolean
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DocList(vm: AppViewModel, docs: List<Doc>, folders: List<Folder>, emptyTitle: String, emptyDetail: String, folderId: String? = null) {
-    var sort by rememberSaveable { mutableStateOf(Sort.NEWEST) }
+    val sort = vm.settings.sort
     var grid by rememberSaveable { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var selection by remember { mutableStateOf(emptySet<String>()) }
@@ -266,7 +260,7 @@ fun DocList(vm: AppViewModel, docs: List<Doc>, folders: List<Folder>, emptyTitle
                 Box {
                     IconButton({ menu = true }) { Icon(Icons.AutoMirrored.Rounded.Sort, "Sort") }
                     DropdownMenu(menu, { menu = false }) {
-                        Sort.entries.forEach { s -> DropdownMenuItem({ Text(s.label) }, { sort = s; menu = false }, trailingIcon = { if (s == sort) Icon(Icons.Rounded.Check, "Selected") }) }
+                        Sort.entries.forEach { s -> DropdownMenuItem({ Text(s.label) }, { vm.settings.sort = s; menu = false }, trailingIcon = { if (s == sort) Icon(Icons.Rounded.Check, "Selected") }) }
                     }
                 }
                 IconButton({ grid = !grid }) { Icon(if (grid) Icons.AutoMirrored.Rounded.ViewList else Icons.Rounded.GridView, if (grid) "Show as list" else "Show as grid") }

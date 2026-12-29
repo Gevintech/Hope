@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xscanner.app.AppViewModel
 import com.xscanner.app.BuildConfig
+import com.xscanner.app.Section
 import com.xscanner.app.Sheet
 import com.xscanner.app.Tool
 import com.xscanner.app.ads.REWARD_MINUTES
@@ -50,6 +51,7 @@ fun Sheets(vm: AppViewModel) {
                 is Sheet.Pro -> ProSheet(vm, sheet.tool)
                 is Sheet.Password -> PasswordSheet(vm, sheet)
                 is Sheet.Options -> OptionsSheet(vm, sheet.tool, sheet.doc)
+                Sheet.Scan -> ScanSheet(vm)
                 is Sheet.Done -> DoneSheet(vm, sheet)
             }
         }
@@ -66,6 +68,24 @@ private fun Title(title: String, detail: String? = null) {
 @Composable
 private fun MainButton(label: String, enabled: Boolean = true, onClick: () -> Unit) =
     Button(onClick, Modifier.fillMaxWidth().padding(top = 20.dp).height(52.dp), enabled = enabled, shape = RoundedCornerShape(16.dp)) { Text(label) }
+
+@Composable
+private fun ScanSheet(vm: AppViewModel) {
+    val locked = proMinutes(vm) == 0
+    val columns = tileColumns()
+    Title("What are you scanning?")
+    Tool.entries.filter { it.section == Section.SCAN && it != Tool.OCR }.chunked(columns).forEach { row ->
+        Row {
+            row.forEach { t -> ToolTile(t, locked, Modifier.weight(1f)) { vm.sheet = null; vm.use(t) } }
+            repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
+        }
+    }
+    Text("Document, book, receipt and whiteboard scans can have many pages.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {
+        OutlinedButton({ vm.sheet = null; vm.use(Tool.IMAGE_TO_PDF) }, Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) { Text("From gallery") }
+        OutlinedButton({ vm.sheet = null; vm.importPdfs() }, Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) { Text("Import PDF") }
+    }
+}
 
 @Composable
 private fun ProSheet(vm: AppViewModel, tool: Tool?) {
@@ -193,7 +213,7 @@ private fun PictureNote() = Row(
 }
 
 @Composable
-private fun Choice(title: String, detail: String, on: Boolean, onClick: () -> Unit) = Row(
+internal fun Choice(title: String, detail: String, on: Boolean, onClick: () -> Unit) = Row(
     Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(14.dp)).background(if (on) MaterialTheme.colorScheme.primaryContainer else Color.Transparent)
         .selectable(on, role = Role.RadioButton, onClick = onClick).padding(horizontal = 12.dp, vertical = 10.dp),
     verticalAlignment = Alignment.CenterVertically,
@@ -201,7 +221,7 @@ private fun Choice(title: String, detail: String, on: Boolean, onClick: () -> Un
     RadioButton(on, null)
     Column(Modifier.padding(start = 14.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall)
-        Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -213,39 +233,4 @@ private fun DoneSheet(vm: AppViewModel, sheet: Sheet.Done) = Column(Modifier.fil
     if (sheet.docs.size == 1) MainButton("Open") { vm.sheet = null; vm.openDoc(sheet.docs[0]) }
     OutlinedButton({ vm.sheet = null; vm.share(sheet.docs) }, Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("Share") }
     TextButton({ vm.sheet = null }, Modifier.padding(top = 4.dp)) { Text("Done") }
-}
-
-@Composable
-fun SettingsScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
-    Bar("Settings", vm::back)
-    val activity = LocalActivity.current
-    val adChoices by vm.rewards.privacyOptionsRequired.collectAsStateWithLifecycle()
-    LazyColumn(contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item {
-            Card("Page size for new PDFs") {
-                PageSize.entries.forEach { s -> Choice(s.label, when (s) { PageSize.AUTO -> "Pages take the shape of the scan"; PageSize.A4 -> "210 × 297 mm"; PageSize.LETTER -> "8.5 × 11 in" }, vm.pageSize == s) { vm.choosePageSize(s) } }
-            }
-        }
-        item {
-            Card("Privacy") {
-                Text(
-                    "Your documents stay on this phone. Scanning, text recognition and PDF tools all run here, and nothing you scan is uploaded. " +
-                        "Uninstalling the app deletes your documents, so save copies of anything important.\n\n" +
-                        "Pro tools are paid for by ads. Google's ad and scanning components use the internet and may collect device, ad and usage data. They never send your documents.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                TextButton({ vm.browse(BuildConfig.PRIVACY_URL) }, contentPadding = PaddingValues(0.dp)) { Text("Read the privacy policy") }
-                if (adChoices) TextButton({ activity?.let(vm.rewards::showPrivacyOptions) }, contentPadding = PaddingValues(0.dp)) { Text("Change ad privacy choices") }
-            }
-        }
-        item { Text("X Scanner ${BuildConfig.VERSION_NAME}", Modifier.fillMaxWidth(), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-    }
-}
-
-@Composable
-private fun Card(title: String, content: @Composable ColumnScope.() -> Unit) = Column(
-    Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(20.dp)).padding(18.dp),
-) {
-    Text(title, Modifier.padding(bottom = 10.dp), style = MaterialTheme.typography.titleMedium)
-    content()
 }

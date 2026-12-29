@@ -16,6 +16,8 @@ SCAN ANYTHING
 • Documents: page edges are found for you and the page is straightened
 • ID cards: front and back together on one page, at real size
 • Passports, and books with left and right pages split
+• Receipts and whiteboards, with colors tuned for each
+• Scan to text: photograph a page and get its words
 • ID photo sheets, ready for a 4 x 6 inch print
 
 EDIT PDFS
@@ -41,16 +43,17 @@ CLEAN UP SCANS
 STAY ORGANIZED
 • Colored folders, favorites, search and sorting
 • Share, print or save a copy to your phone
-• Light and dark mode
+• White theme by default, with dark mode when you want it
+• Back up every file in one ZIP
 
 PRIVATE BY DESIGN
-Scanning, text recognition and editing all happen on your phone. Your documents are not uploaded to us.
+Scanning, text recognition and editing all happen on your phone. Your documents are not uploaded to us. Lock the app with your phone's PIN, pattern or fingerprint, and block screenshots if you like.
 
 PRO TOOLS WITHOUT PAYING
-Most tools are always free to use. A few carry a Pro badge: extract text, PDF to Word, compress, watermark, remove handwriting and remove watermark. Watch one video ad and all of them open for an hour. You choose when to watch.
+Most tools are always free to use. A few carry a Pro badge: extract text, scan to text, PDF to Word, compress, watermark, remove handwriting and remove watermark. Watch one video ad and all of them open for an hour. You choose when to watch.
 
 GOOD TO KNOW
-Text extraction reads languages written in the Latin alphabet, such as English, Spanish and French. Automatic edge detection uses Google Play services. Documents are stored only on your phone, so save copies of anything important before you uninstall the app.
+Text extraction reads languages written in the Latin alphabet, such as English, Spanish and French. Automatic edge detection uses Google Play services. Documents are stored only on your phone, so back up anything important before you uninstall the app.
 
 ## Release notes (max 500)
 

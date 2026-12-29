@@ -238,9 +238,11 @@ private fun rememberPhoto(vm: AppViewModel, file: File): Bitmap? {
 fun CropScreen(vm: AppViewModel, photo: File) = Column(Modifier.fillMaxSize()) {
     val bitmap = rememberPhoto(vm, photo)
     val corners = remember { mutableStateListOf(Offset(.06f, .06f), Offset(.94f, .06f), Offset(.94f, .94f), Offset(.06f, .94f)) }
-    var filter by remember { mutableStateOf<Filter?>(Filter.MAGIC) }
-    Bar("Adjust corners", vm::back) {
-        Button({ vm.cropped(photo, corners.map { PointF(it.x, it.y) }, filter) }, Modifier.padding(end = 12.dp), enabled = bitmap != null) { Text("Save") }
+    var filter by remember { mutableStateOf<Filter?>(vm.scanFilter ?: Filter.MAGIC) }
+    fun save(another: Boolean) = vm.cropped(photo, corners.map { PointF(it.x, it.y) }, filter, another)
+    Bar(if (vm.pagesTaken > 0) "Page ${vm.pagesTaken + 1}" else "Adjust corners", vm::back) {
+        if (vm.canTakeMore) TextButton({ save(another = true) }, enabled = bitmap != null) { Text("Add page") }
+        Button({ save(another = false) }, Modifier.padding(end = 12.dp), enabled = bitmap != null) { Text("Save") }
     }
     BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant).padding(28.dp), Alignment.Center) {
         if (bitmap == null) { CircularProgressIndicator(); return@BoxWithConstraints }

@@ -15,9 +15,13 @@ enum class Input { SCANNER, PHOTO, IMAGES, PDF, PDFS }
 /** [pro] tools are opened with a rewarded ad. */
 enum class Tool(val label: String, val section: Section, val input: Input, val icon: ImageVector, val tint: Color, val pro: Boolean = false) {
     SCAN_DOC("Scan doc", Section.SCAN, Input.SCANNER, Icons.Rounded.DocumentScanner, Blue),
+    ONE_PAGE("Single page", Section.SCAN, Input.SCANNER, Icons.Rounded.Description, Violet),
     ID_CARD("ID card", Section.SCAN, Input.SCANNER, Icons.Rounded.Badge, Green),
     PASSPORT("Passport", Section.SCAN, Input.SCANNER, Icons.Rounded.Public, Cyan),
     BOOK("Book", Section.SCAN, Input.SCANNER, Icons.AutoMirrored.Rounded.MenuBook, Amber),
+    RECEIPT("Receipt", Section.SCAN, Input.SCANNER, Icons.Rounded.Receipt, Orange),
+    WHITEBOARD("Whiteboard", Section.SCAN, Input.SCANNER, Icons.Rounded.CoPresent, Teal),
+    SCAN_TEXT("Scan to text", Section.SCAN, Input.SCANNER, Icons.Rounded.FindInPage, Red, pro = true),
     ID_PHOTO("ID photo", Section.SCAN, Input.PHOTO, Icons.Rounded.AccountBox, Blue),
     OCR("Extract text", Section.SCAN, Input.PDF, Icons.Rounded.TextFields, Violet, pro = true),
 

@@ -1,0 +1,126 @@
+package com.xscanner.app
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.PointF
+import android.net.Uri
+import androidx.lifecycle.SavedStateHandle
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.xscanner.app.data.Doc
+import com.xscanner.app.pdf.ImageOps
+import com.xscanner.app.pdf.PageRenderer
+import com.xscanner.app.pdf.PageSize
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.Date
+import java.util.zip.ZipFile
+
+/** Scan choices and settings, driven through the view model as the screens do it. */
+@RunWith(AndroidJUnit4::class)
+class OptionsTest {
+    private val instrumentation = InstrumentationRegistry.getInstrumentation()
+    private val app = instrumentation.targetContext.applicationContext as XApp
+    private val prefs = app.getSharedPreferences("settings", Context.MODE_PRIVATE)
+    private val before = app.library.state.value.docs.map { it.id }.toSet()
+    private lateinit var vm: AppViewModel
+    private val made: List<Doc> get() = app.library.state.value.docs.filter { it.id !in before }
+    private val corners = listOf(PointF(0f, 0f), PointF(1f, 0f), PointF(1f, 1f), PointF(0f, 1f))
+
+    @Before fun start() { prefs.edit().clear().commit(); main { vm = AppViewModel(app, SavedStateHandle()) } }
+    @After fun clean() { app.library.delete(made.map { it.id }.toSet()); prefs.edit().clear().commit() }
+
+    private fun main(block: () -> Unit) = instrumentation.runOnMainSync(block)
+
+    private fun step(block: () -> Unit) {
+        main(block)
+        val end = System.currentTimeMillis() + 60_000
+        do { Thread.sleep(100); var busy = false; main { busy = vm.busy != null } } while (busy && System.currentTimeMillis() < end)
+    }
+
+    private fun photo(color: Int = Color.RED) = File(app.cacheDir, "test${System.nanoTime()}.jpg").also { f ->
+        val b = Bitmap.createBitmap(1800, 2400, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply { drawColor(Color.WHITE); drawRect(300f, 300f, 1500f, 1500f, Paint().apply { this.color = color }) }
+        ImageOps.saveJpeg(b, f, 95)
+    }
+
+    @Test fun startsLightAndRemembersChoices() {
+        assertEquals(Theme.LIGHT, vm.settings.theme)
+        assertTrue(vm.settings.scanMenu)
+        main { vm.settings.theme = Theme.DARK; vm.settings.pageSize = PageSize.A4; vm.settings.scanMenu = false }
+        val again = Settings(app)
+        assertEquals(listOf(Theme.DARK, PageSize.A4, false), listOf(again.theme, again.pageSize, again.scanMenu))
+    }
+
+    @Test fun pageSizeFromOlderVersionIsKept() {
+        prefs.edit().putInt("pageSize", PageSize.LETTER.ordinal).commit()
+        assertEquals(PageSize.LETTER, Settings(app).pageSize)
+    }
+
+    @Test fun photosTakenOneByOneBecomeOnePdf() {
+        main { vm.scan() }
+        step { vm.cropped(photo(), corners, null, another = true) }
+        step { vm.cropped(photo(), corners, null, another = true) }
+        assertEquals(0, made.size)
+        step { vm.cropped(photo(), corners, null) }
+        assertEquals(listOf(3), made.map { it.pages })
+    }
+
+    @Test fun closingTheCameraKeepsPagesTaken() {
+        main { vm.scan() }
+        step { vm.cropped(photo(), corners, null, another = true) }
+        step { vm.cameraClosed() }
+        assertEquals(listOf(1), made.map { it.pages })
+    }
+
+    @Test fun idCardStopsAtTwoSides() {
+        main { vm.scan(Tool.ID_CARD); assertTrue(vm.canTakeMore) }
+        step { vm.cropped(photo(), corners, null, another = true) }
+        main { assertEquals(false, vm.canTakeMore) }
+    }
+
+    @Test fun receiptIsGrayAndNamed() {
+        main { vm.scan(Tool.RECEIPT) }
+        step { vm.scanned(listOf(Uri.fromFile(photo()))) }
+        val doc = made.single()
+        assertTrue(doc.name, doc.name.startsWith("Receipt"))
+        val pixel = PageRenderer(app.library.file(doc.id)).use { it.render(0, 600) }.let { it.getPixel(it.width / 3, it.height / 3) }
+        assertTrue(Integer.toHexString(pixel), Color.red(pixel) - Color.green(pixel) in -12..12)
+    }
+
+    @Test fun smallQualityMakesSmallerFiles() {
+        main { vm.scan() }
+        step { vm.scanned(listOf(Uri.fromFile(photo()))) }
+        val best = made.single()
+        main { vm.settings.quality = Quality.SMALL; vm.scan() }
+        step { vm.scanned(listOf(Uri.fromFile(photo()))) }
+        val small = made.single { it.id != best.id }
+        assertTrue("${small.size} < ${best.size}", small.size < best.size)
+    }
+
+    @Test fun backupHoldsEveryFile() {
+        main { vm.scan() }
+        step { vm.scanned(listOf(Uri.fromFile(photo()))) }
+        val zip = File(app.cacheDir, "test.zip")
+        step { vm.backupLocationPicked(Uri.fromFile(zip)) }
+        ZipFile(zip).use { z ->
+            assertEquals(app.library.state.value.docs.size, z.size())
+            val entry = z.entries().toList().single { it.name.contains(made.single().name) }
+            assertEquals("%PDF", String(z.getInputStream(entry).use { it.readBytes() }, 0, 4))
+        }
+    }
+
+    @Test fun namesFollowTheChosenStyle() {
+        val now = Date(1_798_000_000_000)
+        assertTrue(NameStyle.DATE_FIRST.name("Scan", now).matches(Regex("""\d{4}-\d\d-\d\d Scan""")))
+        assertTrue(NameStyle.DATE.name("Receipt", now).startsWith("Receipt "))
+    }
+}

@@ -1,5 +1,6 @@
 package com.xscanner.app.pdf
 
+import com.xscanner.app.Option
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
@@ -33,10 +34,10 @@ import kotlin.math.sqrt
 /** A message that is safe to show to the user as is. */
 class UserError(message: String) : Exception(message)
 
-enum class PageSize(val label: String, val rect: PDRectangle?) {
-    AUTO("Fit to scan", null),
-    A4("A4", PDRectangle.A4),
-    LETTER("Letter", PDRectangle.LETTER),
+enum class PageSize(override val label: String, override val detail: String, val rect: PDRectangle?) : Option {
+    AUTO("Fit to scan", "Pages take the shape of the scan", null),
+    A4("A4", "210 × 297 mm", PDRectangle.A4),
+    LETTER("Letter", "8.5 × 11 in", PDRectangle.LETTER),
 }
 
 /** One page of an edited document: which source page it is and how far it was turned. */
