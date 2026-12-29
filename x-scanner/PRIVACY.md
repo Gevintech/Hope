@@ -1,6 +1,6 @@
 # X Scanner privacy policy
 
-Last updated: 24 December 2026
+Last updated: 29 December 2026
 
 X Scanner is an Android app, published by Gevintech, for scanning and editing documents. It has no accounts.
 
@@ -27,7 +27,7 @@ Neither receives your documents from us. Data these components send is encrypted
 
 ## Permissions
 
-The app uses internet access for ads and for downloading Google's scanner. It does not ask for access to your camera, contacts, location or all your files. Scanning opens Google's scanner or your camera app, and you choose each file or photo yourself.
+The app uses internet access for ads and for downloading Google's scanner. It asks for the camera only when you scan a book or many pages in one go, or when Google's scanner isn't available. Those photos stay on your phone. It does not ask for access to your contacts, location or all your files, and you choose each file or photo yourself.
 
 ## Children
 

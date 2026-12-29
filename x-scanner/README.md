@@ -47,6 +47,7 @@ If no ad can be loaded, the tool opens once anyway, so the app still works offli
 | `Tools.kt` | Every tool: name, icon, group, free or Pro |
 | `AppViewModel.kt` | Navigation and what each tool does |
 | `Settings.kt` | The user's choices and their defaults |
+| `data/BookScan.kt`, `ui/Book.kt` | Scanning hundreds of pages in one go |
 | `pdf/PdfOps.kt` | Merge, split, reorder, sign, lock, watermark, compress |
 | `pdf/Marks.kt` | Text, pen, highlighter and hidden areas |
 | `pdf/ImageOps.kt` | Straightening, enhancing, handwriting and watermark removal |

@@ -64,9 +64,17 @@ object ImageOps {
         return out
     }
 
-    /** Cuts a book spread down the middle. */
-    fun splitSpread(b: Bitmap): List<Bitmap> {
-        if (b.width <= b.height) return listOf(b)
+    /** Cuts the same share off every side. */
+    fun trim(b: Bitmap, share: Float): Bitmap {
+        val x = (b.width * share).toInt()
+        val y = (b.height * share).toInt()
+        return Bitmap.createBitmap(b, x, y, b.width - 2 * x, b.height - 2 * y)
+    }
+
+    /** Cuts a book spread down the middle. A tall photo was taken with the top of the phone to the left. */
+    fun splitSpread(photo: Bitmap): List<Bitmap> {
+        val b = if (photo.width >= photo.height) photo
+        else Bitmap.createBitmap(photo, 0, 0, photo.width, photo.height, Matrix().apply { postRotate(-90f) }, true)
         val half = b.width / 2
         return listOf(Bitmap.createBitmap(b, 0, 0, half, b.height), Bitmap.createBitmap(b, half, 0, b.width - half, b.height))
     }

@@ -1,7 +1,9 @@
 package com.xscanner.app.ui
 
+import android.Manifest
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.pm.PackageManager
 import android.net.Uri
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
@@ -22,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
@@ -77,6 +80,7 @@ fun App(vm: AppViewModel) {
                     is Screen.FolderView -> FolderScreen(vm, library, library.folders.first { it.id == screen.folderId })
                     is Screen.Pick -> PickScreen(vm, library, screen.tool)
                     is Screen.Crop -> CropScreen(vm, screen.photo)
+                    is Screen.Book -> BookScreen(vm, screen.spread)
                     is Screen.IdPhoto -> IdPhotoScreen(vm, screen.photo)
                     is Screen.TextResult -> TextScreen(vm, screen)
                     Screen.Settings -> SettingsScreen(vm)
@@ -125,10 +129,16 @@ private fun Launchers(vm: AppViewModel) {
     val saveCopy = rememberLauncherForActivityResult(CreateDocument("application/pdf")) { vm.copyLocationPicked(it) }
     val saveBackup = rememberLauncherForActivityResult(CreateDocument("application/zip")) { vm.backupLocationPicked(it) }
 
+    val allowCamera = rememberLauncherForActivityResult(RequestPermission()) { ok ->
+        if (ok) vm.takePhoto() else { photoPath = null; vm.say("Allow the camera in your phone's settings to scan"); vm.cameraClosed() }
+    }
+
     fun plainCamera() {
         val file = File(File(activity.cacheDir, "camera").apply { mkdirs() }, "${System.currentTimeMillis()}.jpg")
         photoPath = file.path
         val uri: Uri = FileProvider.getUriForFile(activity, "${BuildConfig.APPLICATION_ID}.files", file)
+        // Android refuses the camera app to apps that declare the permission but don't hold it.
+        if (ContextCompat.checkSelfPermission(activity, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) return allowCamera.launch(Manifest.permission.CAMERA)
         try { camera.launch(uri) } catch (e: ActivityNotFoundException) { vm.say("This device has no camera app") }
     }
 

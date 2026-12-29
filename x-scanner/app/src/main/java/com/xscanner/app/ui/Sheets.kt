@@ -52,6 +52,7 @@ fun Sheets(vm: AppViewModel) {
                 is Sheet.Password -> PasswordSheet(vm, sheet)
                 is Sheet.Options -> OptionsSheet(vm, sheet.tool, sheet.doc)
                 Sheet.Scan -> ScanSheet(vm)
+                Sheet.UnfinishedBook -> BookSheet(vm)
                 is Sheet.Done -> DoneSheet(vm, sheet)
             }
         }
@@ -80,10 +81,22 @@ private fun ScanSheet(vm: AppViewModel) {
             repeat(columns - row.size) { Spacer(Modifier.weight(1f)) }
         }
     }
-    Text("Document, book, receipt and whiteboard scans can have many pages.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    Text("Full book and Many pages keep the camera open, so you can photograph hundreds of pages in one go.", Modifier.padding(top = 4.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     Row(Modifier.padding(top = 16.dp), Arrangement.spacedBy(10.dp)) {
         OutlinedButton({ vm.sheet = null; vm.use(Tool.IMAGE_TO_PDF) }, Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) { Text("From gallery") }
         OutlinedButton({ vm.sheet = null; vm.importPdfs() }, Modifier.weight(1f).heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) { Text("Import PDF") }
+    }
+}
+
+@Composable
+private fun BookSheet(vm: AppViewModel) {
+    val count by vm.book.pages.collectAsStateWithLifecycle()
+    var sure by remember { mutableStateOf(false) }
+    Title("Unfinished scan", "${pages(count)} so far. They stay here until you save or delete them.")
+    MainButton("Save as PDF") { vm.finishBook() }
+    OutlinedButton(vm::resumeBook, Modifier.fillMaxWidth().padding(top = 10.dp).height(52.dp), shape = RoundedCornerShape(16.dp)) { Text("Keep scanning") }
+    TextButton({ if (sure) vm.discardBook() else sure = true }, Modifier.fillMaxWidth().padding(top = 4.dp), colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error)) {
+        Text(if (sure) "Tap again to delete ${pages(count)}" else "Delete these pages")
     }
 }
 

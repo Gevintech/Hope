@@ -15,7 +15,8 @@ X Scanner turns your phone into a document scanner and PDF toolkit. Point it at 
 SCAN ANYTHING
 • Documents: page edges are found for you and the page is straightened
 • ID cards: front and back together on one page, at real size
-• Passports, and books with left and right pages split
+• Full books in one go: photograph page after page, by hand or hands-free on a timer, and get left and right pages as separate pages of one PDF
+• Passports, and any thick stack of paper
 • Receipts and whiteboards, with colors tuned for each
 • Scan to text: photograph a page and get its words
 • ID photo sheets, ready for a 4 x 6 inch print

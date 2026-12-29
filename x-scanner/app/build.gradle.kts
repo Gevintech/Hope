@@ -24,8 +24,8 @@ android {
         applicationId = "com.gevintech.xscanner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 6
-        versionName = "1.2.0"
+        versionCode = 7
+        versionName = "1.3.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PRIVACY_URL", "\"${providers.gradleProperty("PRIVACY_URL").get()}\"")
         androidResources.localeFilters += "en"
@@ -85,6 +85,13 @@ dependencies {
     implementation("com.google.android.gms:play-services-mlkit-document-scanner:16.0.0")
     implementation("com.google.mlkit:text-recognition:16.0.1")
     implementation("com.tom-roush:pdfbox-android:2.0.27.0")
+
+    // The camera for scanning a book page after page.
+    val camerax = "1.5.2"
+    implementation("androidx.camera:camera-camera2:$camerax")
+    implementation("androidx.camera:camera-lifecycle:$camerax")
+    implementation("androidx.camera:camera-view:$camerax")
+    implementation("com.google.guava:guava:33.4.8-android") // Holds a type the camera API returns; R8 strips the rest.
 
     // Rewarded ads and the consent form required in the EEA and UK.
     implementation("com.google.android.gms:play-services-ads:24.9.0")

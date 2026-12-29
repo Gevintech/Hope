@@ -22,6 +22,8 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.viewModelScope
 import com.xscanner.app.ads.Rewards
+import com.xscanner.app.data.BookOptions
+import com.xscanner.app.data.BookScan
 import com.xscanner.app.data.Doc
 import com.xscanner.app.data.Folder
 import com.xscanner.app.pdf.Filter
@@ -57,6 +59,8 @@ sealed interface Screen {
     data class FolderView(val folderId: String) : Screen
     data class Pick(val tool: Tool) : Screen
     data class Crop(val photo: File) : Screen
+    /** The camera for scanning many pages in one go. */
+    data class Book(val spread: Boolean) : Screen
     data class IdPhoto(val photo: File) : Screen
     data class TextResult(val name: String, val pages: List<String>) : Screen
     data object Settings : Screen
@@ -69,6 +73,8 @@ sealed interface Sheet {
     data class Options(val tool: Tool, val doc: Doc) : Sheet
     /** What to scan, from the camera button. */
     data object Scan : Sheet
+    /** What to do with a long scan that isn't finished. */
+    data object UnfinishedBook : Sheet
     data class Done(val title: String, val detail: String, val docs: List<Doc>) : Sheet
 }
 
@@ -139,11 +145,52 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         listOf("share", "work", "open").forEach { clear(File(cache, it)) }
     }
 
+    // ---- scanning a book ------------------------------------------------------------------
+
+    val book = BookScan(app)
+    private val bookWork = Dispatchers.IO.limitedParallelism(1)
+
+    init { if (book.pages.value > 0) sheet = Sheet.UnfinishedBook }
+
+    /** Files the photo and starts turning it into pages while the next one is being taken. */
+    fun pageTaken(photo: File, options: BookOptions) {
+        try { book.add(photo, options) } catch (e: IOException) { return say("That photo couldn't be saved. Is storage full?") }
+        viewModelScope.launch(bookWork) {
+            // A failure here isn't final: the photo is kept and tried again when the book is saved.
+            try { book.processNext() } catch (e: Exception) { Log.w(TAG, "Page not processed yet", e) } catch (e: OutOfMemoryError) { Log.w(TAG, "Page not processed yet", e) }
+        }
+    }
+
+    fun resumeBook() { sheet = null; if (stack.lastOrNull() !is Screen.Book) open(Screen.Book(scanTool != Tool.MANY)) }
+
+    fun discardBook() { sheet = null; stack.removeAll { it is Screen.Book }; book.discard() }
+
+    fun finishBook() {
+        sheet = null
+        work("Saving pages") {
+            withContext(bookWork) {
+                val total = book.waiting()
+                var i = 0
+                while (book.waiting() > 0) { progress("Preparing photo", i.coerceAtMost(total - 1), total); book.processNext(); i++ }
+            }
+            busy = "Making the PDF"
+            val pages = book.finished()
+            if (pages.isEmpty()) return@work
+            val out = temp()
+            PdfOps.fromImages(pages, settings.pageSize, out)
+            val doc = library.add(out, settings.nameStyle.name(if (scanTool == Tool.MANY) "Scan" else "Book"), folderFor)
+            folderFor = null
+            book.discard()
+            withContext(Dispatchers.Main) { stack.removeAll { it is Screen.Book }; open(Screen.Viewer(doc.id)) }
+        }
+    }
+
     // ---- navigation -----------------------------------------------------------------------
 
     fun open(screen: Screen) { if (stack.lastOrNull() != screen) stack.add(screen) }
 
     fun back() {
+        if (stack.lastOrNull() is Screen.Book && book.pages.value > 0) { sheet = Sheet.UnfinishedBook; return }
         // Leaving the camera part-way keeps the pages already taken.
         if (stack.lastOrNull() is Screen.Crop && batch.isNotEmpty()) return finishBatch()
         stack.removeLastOrNull()
@@ -408,6 +455,10 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         scanTool = tool
         appendTo = into?.id
         folderFor = folderId
+        if (tool == Tool.BOOK || tool == Tool.MANY) {
+            if (book.pages.value > 0) sheet = Sheet.UnfinishedBook else open(Screen.Book(spread = tool == Tool.BOOK))
+            return
+        }
         batch = emptyList()
         clear(batchDir)
         requestQueue.trySend(Request.Scan(pageLimit))
@@ -447,17 +498,14 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         folderFor = null
         batch = emptyList()
         val out = temp()
-        val pages = if (tool != Tool.BOOK) jpegs else jpegs.flatMap { f ->
-            ImageOps.splitSpread(android.graphics.BitmapFactory.decodeFile(f.path)).map { half -> temp("jpg").also { ImageOps.saveJpeg(half, it, 92) } }
-        }
-        pages.forEach(::shrink)
+        jpegs.forEach(::shrink)
         when (tool) {
-            Tool.ID_CARD -> PdfOps.cardSheet(pages, 85.6f, out)
-            Tool.PASSPORT -> PdfOps.cardSheet(pages, 125f, out)
-            Tool.RECEIPT -> PdfOps.fromImages(pages, PageSize.AUTO, out) // Receipts are long and narrow.
-            else -> PdfOps.fromImages(pages, settings.pageSize, out)
+            Tool.ID_CARD -> PdfOps.cardSheet(jpegs, 85.6f, out)
+            Tool.PASSPORT -> PdfOps.cardSheet(jpegs, 125f, out)
+            Tool.RECEIPT -> PdfOps.fromImages(jpegs, PageSize.AUTO, out) // Receipts are long and narrow.
+            else -> PdfOps.fromImages(jpegs, settings.pageSize, out)
         }
-        (pages + jpegs).forEach { it.delete() }
+        jpegs.forEach { it.delete() }
         if (target != null) {
             val merged = temp()
             PdfOps.merge(listOf(plain(target), out), merged)
@@ -466,7 +514,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             say("Pages added")
             return
         }
-        val name = when (tool) { Tool.ID_CARD -> "ID card"; Tool.PASSPORT -> "Passport"; Tool.BOOK -> "Book"; Tool.RECEIPT -> "Receipt"; Tool.WHITEBOARD -> "Whiteboard"; else -> "Scan" }
+        val name = when (tool) { Tool.ID_CARD -> "ID card"; Tool.PASSPORT -> "Passport"; Tool.RECEIPT -> "Receipt"; Tool.WHITEBOARD -> "Whiteboard"; else -> "Scan" }
         val doc = library.add(out, settings.nameStyle.name(name), folder)
         withContext(Dispatchers.Main) { open(Screen.Viewer(doc.id)) }
         if (tool == Tool.SCAN_TEXT) {
@@ -496,6 +544,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             requestQueue.trySend(Request.Camera)
         } else savePages(taken.map(::File))
     }
+
+    fun takePhoto() { requestQueue.trySend(Request.Camera) }
 
     /** The camera was closed without a photo. */
     fun cameraClosed() { if (batch.isNotEmpty()) finishBatch() }

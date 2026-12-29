@@ -10,6 +10,7 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.xscanner.app.data.BookOptions
 import com.xscanner.app.data.Doc
 import com.xscanner.app.pdf.ImageOps
 import com.xscanner.app.pdf.PageRenderer
@@ -42,7 +43,7 @@ class OptionsTest {
 
     private fun step(block: () -> Unit) {
         main(block)
-        val end = System.currentTimeMillis() + 60_000
+        val end = System.currentTimeMillis() + 240_000
         do { Thread.sleep(100); var busy = false; main { busy = vm.busy != null } } while (busy && System.currentTimeMillis() < end)
     }
 
@@ -122,5 +123,42 @@ class OptionsTest {
         val now = Date(1_798_000_000_000)
         assertTrue(NameStyle.DATE_FIRST.name("Scan", now).matches(Regex("""\d{4}-\d\d-\d\d Scan""")))
         assertTrue(NameStyle.DATE.name("Receipt", now).startsWith("Receipt "))
+    }
+
+    /** A tall photo, as taken with the top of the phone to the left: its top half is the left page. */
+    private fun spread(w: Int = 900, h: Int = 1200) = vm.book.newPhoto().also { f ->
+        val b = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(b).apply { drawColor(Color.BLUE); drawRect(0f, 0f, w.toFloat(), h / 2f, Paint().apply { color = Color.RED }) }
+        ImageOps.saveJpeg(b, f, 90)
+    }
+
+    @Test fun spreadsBecomeLeftAndRightPages() {
+        main { vm.scan(Tool.BOOK); vm.pageTaken(spread(), BookOptions(spread = true, clean = false)) }
+        step { vm.finishBook() }
+        val doc = made.single()
+        assertEquals(2, doc.pages)
+        PageRenderer(app.library.file(doc.id)).use { r ->
+            val (left, right) = List(2) { i -> r.render(i, 300).let { it.getPixel(it.width / 2, it.height / 2) } }
+            assertTrue(Color.red(left) > 200 && Color.blue(left) < 60)
+            assertTrue(Color.blue(right) > 200 && Color.red(right) < 60)
+        }
+        assertEquals(0, vm.book.pages.value)
+    }
+
+    @Test fun wholeBookOf300PagesInOneGo() {
+        main { vm.scan(Tool.BOOK); repeat(150) { vm.pageTaken(spread(300, 400), BookOptions(spread = true, clean = false)) } }
+        assertEquals(300, vm.book.pages.value)
+        step { vm.finishBook() }
+        assertEquals(300, made.single().pages)
+    }
+
+    @Test fun unfinishedBookSurvivesTheAppClosing() {
+        main { vm.scan(Tool.BOOK); repeat(3) { vm.pageTaken(spread(), BookOptions(spread = true, clean = true)) }; vm.book.undo() }
+        lateinit var next: AppViewModel
+        main { next = AppViewModel(app, SavedStateHandle()) }
+        assertEquals(4, next.book.pages.value)
+        assertEquals(Sheet.UnfinishedBook, next.sheet)
+        main { next.discardBook() }
+        assertEquals(0, com.xscanner.app.data.BookScan(app).pages.value)
     }
 }
