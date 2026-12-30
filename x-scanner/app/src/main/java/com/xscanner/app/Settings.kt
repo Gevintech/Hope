@@ -73,6 +73,12 @@ class Settings(context: Context) {
     var appLock by switch("appLock", false)
     var hideScreen by switch("hideScreen", false)
 
+    /** How often the app was opened, and whether it has offered the free trial by itself. */
+    var starts: Int
+        get() = prefs.getInt("starts", 0)
+        set(v) = prefs.edit().putInt("starts", v).apply()
+    var trialShown by switch("trialShown", false)
+
     private inline fun <reified T : Enum<T>> choice(key: String, default: T) =
         Stored(enumValues<T>().find { it.name == prefs.getString(key, null) } ?: default) { prefs.edit().putString(key, it.name).apply() }
 

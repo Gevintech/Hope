@@ -42,6 +42,9 @@ fun App(vm: AppViewModel) {
     Launchers(vm)
     LaunchedEffect(Unit) { vm.messages.collect { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(it) } }
 
+    val plans by vm.premium.plans.collectAsStateWithLifecycle()
+    LaunchedEffect(plans.any { it.trialDays > 0 }, vm.hidden) { if (plans.any { it.trialDays > 0 }) vm.suggestTrial() }
+
     val library by vm.state.collectAsStateWithLifecycle()
     val screen = vm.stack.lastOrNull()
     var tab by rememberSaveable { mutableStateOf(MainTab.HOME) }
@@ -84,6 +87,7 @@ fun App(vm: AppViewModel) {
                     is Screen.IdPhoto -> IdPhotoScreen(vm, screen.photo)
                     is Screen.TextResult -> TextScreen(vm, screen)
                     Screen.Settings -> SettingsScreen(vm)
+                    Screen.Premium -> PremiumScreen(vm)
                 }
             }
             if (!vm.hidden) Sheets(vm)

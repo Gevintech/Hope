@@ -1,6 +1,6 @@
 # X Scanner privacy policy
 
-Last updated: 29 December 2026
+Last updated: 30 December 2026
 
 X Scanner is an Android app, published by Gevintech, for scanning and editing documents. It has no accounts.
 
@@ -15,19 +15,22 @@ X Scanner is an Android app, published by Gevintech, for scanning and editing do
 
 **Google AdMob** shows the rewarded ads that open Pro tools. It may collect your IP address (which can show your approximate location), your advertising ID and other device identifiers, how you interact with ads, and crash and performance data. Google uses this to show and measure ads and to prevent fraud. See [how Google uses data from apps that use its services](https://policies.google.com/technologies/partner-sites).
 
+**Google Play** handles Premium subscriptions. Google takes the payment, and we never see your card or bank details. The app asks Google Play only whether your subscription is active, and remembers the answer on your phone. We can see orders and earnings in our Google Play developer account.
+
 **Google ML Kit** provides the scanner and text recognition. Images are processed on the phone. ML Kit may send Google device and app information, identifiers, and performance and usage statistics. See [ML Kit terms and privacy](https://developers.google.com/ml-kit/terms).
 
-Neither receives your documents from us. Data these components send is encrypted in transit.
+None of them receives your documents from us. Data these components send is encrypted in transit.
 
 ## Your choices
 
 - Where the law requires it, the app asks for your consent before showing ads. You can change your answer in Settings, under Privacy.
 - You can delete or reset your advertising ID in your phone's settings, under Privacy, then Ads.
-- Every tool that doesn't carry a Pro badge works without watching an ad.
+- Every tool that doesn't carry a Pro badge works without Premium and without watching an ad.
+- You can cancel Premium at any time in Google Play, under Payments & subscriptions.
 
 ## Permissions
 
-The app uses internet access for ads and for downloading Google's scanner. It asks for the camera only when you scan a book or many pages in one go, or when Google's scanner isn't available. Those photos stay on your phone. It does not ask for access to your contacts, location or all your files, and you choose each file or photo yourself.
+The app uses internet access for ads, subscriptions and for downloading Google's scanner. It asks for the camera only when you scan a book or many pages in one go, or when Google's scanner isn't available. Those photos stay on your phone. It does not ask for access to your contacts, location or all your files, and you choose each file or photo yourself.
 
 ## Children
 

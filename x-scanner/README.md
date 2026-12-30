@@ -34,11 +34,33 @@ Or open the `x-scanner` folder in Android Studio.
 6. **Play Console.** `store/LISTING.md` has the listing text, form answers and upload steps, with the
    icon, feature graphic and screenshots beside it.
 
-## How rewarded ads work
+## Publishing from GitHub
 
-Tools with `pro = true` in `Tools.kt` are opened by watching one ad, which opens all of them for an hour
-(`REWARD_MINUTES` in `ads/Rewards.kt`). Scanning, editing, merging, signing, locking and sharing are always free.
-If no ad can be loaded, the tool opens once anyway, so the app still works offline.
+`.github/workflows/x-scanner-play.yml` builds a signed bundle and sends it to the internal testing track when app
+changes reach `main`. To publish to another track, open Actions, X Scanner to Google Play, Run workflow.
+
+Add three secrets on GitHub under the repository's Settings, Secrets and variables, Actions, New repository secret:
+
+| Name | Value |
+| --- | --- |
+| `UPLOAD_KEYSTORE_BASE64` | `upload.jks` as base64 text (`base64 -w0 upload.jks`) |
+| `UPLOAD_KEYSTORE_PASSWORD` | `storePassword` from `keystore.properties` |
+| `PLAY_SERVICE_ACCOUNT_JSON` | The whole JSON key file of the Google Cloud service account |
+
+The service account also needs the Google Play Android Developer API switched on in its Google Cloud project, and an
+invitation in Play Console under Users and permissions, with permission to release this app to testing tracks (and to
+production, if you want that). The first bundle of a new app has to be uploaded by hand in Play Console.
+
+Version codes from GitHub are 100 plus the run number, so they stay ahead of bundles built by hand.
+Never commit the key, the passwords or the JSON file: this repository is public.
+
+## How Premium and rewarded ads work
+
+Tools with `pro = true` in `Tools.kt` are open to Premium subscribers, or to anyone for 30 minutes after one ad
+(`REWARD_MINUTES` in `ads/Rewards.kt`). If no ad can be loaded, the tool opens once anyway, so the app still works offline.
+
+Premium is the Google Play subscription `premium` (`ads/Premium.kt`). `store/LISTING.md` lists what to create in Play Console.
+Until it exists, the app offers only ads. Debug builds show sample prices that can't be bought.
 
 ## Where things are
 

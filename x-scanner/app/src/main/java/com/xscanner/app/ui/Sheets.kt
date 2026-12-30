@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.xscanner.app.AppViewModel
 import com.xscanner.app.BuildConfig
+import com.xscanner.app.Screen
 import com.xscanner.app.Section
 import com.xscanner.app.Sheet
 import com.xscanner.app.Tool
@@ -72,7 +73,7 @@ private fun MainButton(label: String, enabled: Boolean = true, onClick: () -> Un
 
 @Composable
 private fun ScanSheet(vm: AppViewModel) {
-    val locked = proMinutes(vm) == 0
+    val locked = !proOpen(vm)
     val columns = tileColumns()
     Title("What are you scanning?")
     Tool.entries.filter { it.section == Section.SCAN && it != Tool.OCR }.chunked(columns).forEach { row ->
@@ -104,8 +105,22 @@ private fun BookSheet(vm: AppViewModel) {
 private fun ProSheet(vm: AppViewModel, tool: Tool?) {
     val activity = LocalActivity.current
     val minutes = proMinutes(vm)
-    if (minutes > 0) Title("Pro tools are open", "$minutes minutes left. Watch another ad to go back to a full hour.")
-    else Title(if (tool != null) "${tool.label} is a Pro tool" else "Open Pro tools", "Watch one short ad and every Pro tool is yours for ${if (REWARD_MINUTES == 60) "an hour" else "$REWARD_MINUTES minutes"}. No account, no payment.")
+    val plans by vm.premium.plans.collectAsStateWithLifecycle()
+    val trial = plans.find { it.trialDays > 0 }
+    if (minutes > 0) Title("Pro tools are open", "$minutes minutes left. Watch another ad to go back to $REWARD_MINUTES minutes.")
+    else Title(if (tool != null) "${tool.label} is a Pro tool" else "Open Pro tools", if (plans.isEmpty()) "Watch one short ad and every Pro tool is yours for $REWARD_MINUTES minutes." else "Go Premium, or watch one short ad for $REWARD_MINUTES minutes.")
+    if (plans.isNotEmpty()) {
+        Button({ vm.sheet = null; vm.open(Screen.Premium) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp)) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(if (trial != null) "Try Premium free for ${trial.trialDays} days" else "See Premium plans")
+                if (trial != null) Text("${trial.nothing} today, then ${trial.price} a ${if (trial.yearly) "year" else "month"}", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+        OutlinedButton({ activity?.let(vm::watchAd) }, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
+            Icon(Icons.Rounded.PlayCircle, null)
+            Text("Watch an ad", Modifier.padding(start = 10.dp))
+        }
+    }
     // One column on narrow screens or with large text, so names don't break mid-word.
     val columns = LocalConfiguration.current.let { if (it.screenWidthDp / it.fontScale >= 340) 2 else 1 }
     Tool.entries.filter { it.pro }.chunked(columns).forEach { row ->
@@ -118,7 +133,7 @@ private fun ProSheet(vm: AppViewModel, tool: Tool?) {
             }
         }
     }
-    Button(
+    if (plans.isEmpty()) Button(
         { activity?.let(vm::watchAd) }, Modifier.fillMaxWidth().padding(top = 20.dp).height(52.dp), shape = RoundedCornerShape(16.dp),
     ) {
         Icon(Icons.Rounded.PlayCircle, null)

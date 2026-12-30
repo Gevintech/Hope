@@ -43,6 +43,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         vm.appEntered()
+        vm.premium.refresh()
     }
 
     override fun onStop() {

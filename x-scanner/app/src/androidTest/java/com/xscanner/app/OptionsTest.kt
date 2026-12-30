@@ -10,11 +10,16 @@ import android.net.Uri
 import androidx.lifecycle.SavedStateHandle
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import com.xscanner.app.ads.Rewards
+import com.xscanner.app.ads.days
+import com.xscanner.app.ads.samplePlans
+import com.xscanner.app.ads.saving
 import com.xscanner.app.data.BookOptions
 import com.xscanner.app.data.Doc
 import com.xscanner.app.pdf.ImageOps
 import com.xscanner.app.pdf.PageRenderer
 import com.xscanner.app.pdf.PageSize
+import com.xscanner.app.ui.terms
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -160,5 +165,35 @@ class OptionsTest {
         assertEquals(Sheet.UnfinishedBook, next.sheet)
         main { next.discardBook() }
         assertEquals(0, com.xscanner.app.data.BookScan(app).pages.value)
+    }
+
+    @Test fun trialLengthsAndSavings() {
+        assertEquals(listOf(5, 7, 30), listOf("P5D", "P1W", "P1M").map(::days))
+        val (yearly, monthly) = samplePlans()
+        assertEquals(54, saving(monthly, yearly))
+        assertEquals(0, saving(null, yearly))
+        assertTrue("0.00" in yearly.nothing && "5 days" in yearly.terms() && "every year" in yearly.terms())
+        assertTrue("0.00" !in monthly.terms() && "every month" in monthly.terms())
+    }
+
+    @Test fun trialIsOfferedOnceFromTheSecondStart() {
+        main { vm.suggestTrial() }
+        assertEquals(null, vm.stack.lastOrNull())
+        main { vm = AppViewModel(app, SavedStateHandle()); vm.suggestTrial() }
+        assertEquals(Screen.Premium, vm.stack.lastOrNull())
+        main { vm = AppViewModel(app, SavedStateHandle()); vm.suggestTrial() }
+        assertEquals(null, vm.stack.lastOrNull())
+    }
+
+    @Test fun proToolsAskFirstAndOpenAfterAnAd() {
+        val rewards = app.getSharedPreferences("rewards", Context.MODE_PRIVATE)
+        rewards.edit().clear().commit()
+        val locked = Rewards(app)
+        assertTrue(!locked.isPro)
+        rewards.edit().putLong("proUntil", System.currentTimeMillis() + 29 * 60_000L).commit()
+        assertTrue(Rewards(app).isPro)
+        rewards.edit().putLong("proUntil", System.currentTimeMillis() + 90 * 60_000L).commit()
+        assertTrue("a clock moved back must not open tools for longer", !Rewards(app).isPro)
+        rewards.edit().clear().commit()
     }
 }

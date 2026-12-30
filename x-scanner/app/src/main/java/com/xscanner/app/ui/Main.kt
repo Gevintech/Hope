@@ -94,14 +94,15 @@ private fun Header(vm: AppViewModel, onSearch: () -> Unit) = Row(
         append(" Scanner")
     }, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall, maxLines = 1, autoSize = TextAutoSize.StepBased(10.sp, MaterialTheme.typography.headlineSmall.fontSize))
     val minutes = proMinutes(vm)
+    val premium by vm.premium.active.collectAsStateWithLifecycle()
     Row(
-        Modifier.clip(CircleShape).background(Crown.copy(alpha = 0.14f)).clickable { vm.sheet = Sheet.Pro(null) }
-            .semantics { contentDescription = if (minutes > 0) "Pro tools open, $minutes minutes left" else "Open Pro tools" }
+        Modifier.clip(CircleShape).background(Crown.copy(alpha = 0.14f)).clickable { if (premium) vm.open(Screen.Premium) else vm.sheet = Sheet.Pro(null) }
+            .semantics { contentDescription = if (premium) "Premium is active" else if (minutes > 0) "Pro tools open, $minutes minutes left" else "Open Pro tools" }
             .heightIn(min = 40.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(Icons.Rounded.WorkspacePremium, null, Modifier.size(20.dp), tint = Crown)
-        Text(if (minutes > 0) "$minutes min" else "Pro", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelLarge)
+        Text(if (premium) "On" else if (minutes > 0) "$minutes min" else "Pro", Modifier.padding(start = 5.dp), style = MaterialTheme.typography.labelLarge)
     }
     IconButton(onSearch) { Icon(Icons.Rounded.Search, "Search files") }
     IconButton({ vm.open(Screen.Settings) }) { Icon(Icons.Rounded.Settings, "Settings") }
@@ -139,7 +140,7 @@ private val navSpace = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bot
 private fun HomeTab(vm: AppViewModel, library: LibraryState, onTab: (MainTab) -> Unit) {
     val columns = tileColumns()
     val quick = listOf(Tool.SCAN_DOC, Tool.ID_CARD, Tool.IMAGE_TO_PDF, Tool.OCR, Tool.MERGE, Tool.SIGN, Tool.COMPRESS)
-    val locked = proMinutes(vm) == 0
+    val locked = !proOpen(vm)
     val recent = remember(library.docs) { library.docs.sortedByDescending { it.modified }.take(8) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = navSpace, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
@@ -162,6 +163,7 @@ private fun HomeTab(vm: AppViewModel, library: LibraryState, onTab: (MainTab) ->
                 }
             }
         }
+        if (locked) item { PremiumBanner(vm) }
         item {
             Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Recent", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
@@ -183,7 +185,7 @@ private fun HomeTab(vm: AppViewModel, library: LibraryState, onTab: (MainTab) ->
 @Composable
 private fun ToolsTab(vm: AppViewModel) {
     val columns = tileColumns()
-    val locked = proMinutes(vm) == 0
+    val locked = !proOpen(vm)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = navSpace, verticalArrangement = Arrangement.spacedBy(12.dp)) {
         items(Section.entries.toList()) { section ->
             Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceContainer, RoundedCornerShape(24.dp)).padding(horizontal = 8.dp, vertical = 14.dp)) {

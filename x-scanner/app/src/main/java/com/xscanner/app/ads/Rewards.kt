@@ -21,7 +21,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.concurrent.thread
 
 /** One rewarded ad opens every Pro tool for this long. */
-const val REWARD_MINUTES = 60
+const val REWARD_MINUTES = 30
 
 /**
  * Rewarded ads, always started by the user. Call from the main thread.

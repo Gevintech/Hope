@@ -24,8 +24,9 @@ android {
         applicationId = "com.gevintech.xscanner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 7
-        versionName = "1.3.0"
+        // The GitHub workflow passes its own, always rising, number.
+        versionCode = providers.gradleProperty("VERSION_CODE").orNull?.toInt() ?: 8
+        versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PRIVACY_URL", "\"${providers.gradleProperty("PRIVACY_URL").get()}\"")
         androidResources.localeFilters += "en"
@@ -92,6 +93,9 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:$camerax")
     implementation("androidx.camera:camera-view:$camerax")
     implementation("com.google.guava:guava:33.4.8-android") // Holds a type the camera API returns; R8 strips the rest.
+
+    // The Premium subscription.
+    implementation("com.android.billingclient:billing:8.3.0")
 
     // Rewarded ads and the consent form required in the EEA and UK.
     implementation("com.google.android.gms:play-services-ads:24.9.0")

@@ -38,6 +38,8 @@ fun SettingsScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
     val library by vm.state.collectAsStateWithLifecycle()
     val adChoices by vm.rewards.privacyOptionsRequired.collectAsStateWithLifecycle()
     val minutes = proMinutes(vm)
+    val premium by vm.premium.active.collectAsStateWithLifecycle()
+    val plans by vm.premium.plans.collectAsStateWithLifecycle()
     LazyColumn(contentPadding = PaddingValues(20.dp, 8.dp, 20.dp, 40.dp), verticalArrangement = Arrangement.spacedBy(18.dp)) {
         item {
             Group("Appearance") {
@@ -70,8 +72,13 @@ fun SettingsScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
             }
         }
         item {
-            Group("Pro tools") {
-                Row(Icons.Rounded.WorkspacePremium, "Open Pro tools", if (minutes > 0) "Open for $minutes more minutes" else "Watch an ad to open them for an hour") { vm.sheet = Sheet.Pro(null) }
+            Group("Premium") {
+                if (premium) Row(Icons.Rounded.WorkspacePremium, "Premium is active", "Change or cancel it in Google Play") { vm.browse(manageUrl()) }
+                else {
+                    Row(Icons.Rounded.WorkspacePremium, "Go Premium", plans.find { it.trialDays > 0 }?.let { "Free for ${it.trialDays} days" } ?: "Every tool, no ads") { vm.open(Screen.Premium) }
+                    Row(Icons.Rounded.PlayCircle, "Open Pro tools with an ad", if (minutes > 0) "Open for $minutes more minutes" else "One ad opens them for ${com.xscanner.app.ads.REWARD_MINUTES} minutes") { activity?.let(vm::watchAd) }
+                }
+                Row(Icons.Rounded.Restore, "Restore purchase", "If you subscribed on another phone") { vm.premium.refresh(asked = true) }
             }
         }
         item {
@@ -79,7 +86,7 @@ fun SettingsScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
                 Text(
                     "Your documents stay on this phone. Scanning, text recognition and PDF tools all run here, and nothing you scan is uploaded. " +
                         "Uninstalling the app deletes your documents, so back up anything important.\n\n" +
-                        "Pro tools are paid for by ads. Google's ad and scanning components use the internet and may collect device, ad and usage data. They never send your documents.",
+                        "Premium is paid through Google Play, which handles your payment details; we never see them. Without Premium, Pro tools are paid for by ads. Google's ad and scanning components use the internet and may collect device, ad and usage data. They never send your documents.",
                     Modifier.padding(horizontal = 18.dp, vertical = 8.dp), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Row(Icons.Rounded.PrivacyTip, "Privacy policy") { vm.browse(BuildConfig.PRIVACY_URL) }

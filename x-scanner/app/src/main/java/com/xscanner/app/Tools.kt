@@ -12,11 +12,11 @@ enum class Section(val title: String) { SCAN("Scan"), EDIT("Edit"), ORGANISE("Or
 /** What the user chooses before a tool can run. */
 enum class Input { SCANNER, PHOTO, IMAGES, PDF, PDFS }
 
-/** [pro] tools are opened with a rewarded ad. */
+/** [pro] tools need Premium or a rewarded ad. */
 enum class Tool(val label: String, val section: Section, val input: Input, val icon: ImageVector, val tint: Color, val pro: Boolean = false) {
     SCAN_DOC("Scan doc", Section.SCAN, Input.SCANNER, Icons.Rounded.DocumentScanner, Blue),
-    BOOK("Full book", Section.SCAN, Input.SCANNER, Icons.AutoMirrored.Rounded.MenuBook, Amber),
-    MANY("Many pages", Section.SCAN, Input.SCANNER, Icons.Rounded.BurstMode, Red),
+    BOOK("Full book", Section.SCAN, Input.SCANNER, Icons.AutoMirrored.Rounded.MenuBook, Amber, pro = true),
+    MANY("Many pages", Section.SCAN, Input.SCANNER, Icons.Rounded.BurstMode, Red, pro = true),
     ONE_PAGE("Single page", Section.SCAN, Input.SCANNER, Icons.Rounded.Description, Violet),
     ID_CARD("ID card", Section.SCAN, Input.SCANNER, Icons.Rounded.Badge, Green),
     PASSPORT("Passport", Section.SCAN, Input.SCANNER, Icons.Rounded.Public, Cyan),
@@ -27,7 +27,7 @@ enum class Tool(val label: String, val section: Section, val input: Input, val i
     OCR("Extract text", Section.SCAN, Input.PDF, Icons.Rounded.TextFields, Violet, pro = true),
 
     MERGE("Merge PDF", Section.ORGANISE, Input.PDFS, Icons.Rounded.JoinFull, Teal),
-    SPLIT("Split PDF", Section.ORGANISE, Input.PDF, Icons.AutoMirrored.Rounded.CallSplit, Violet),
+    SPLIT("Split PDF", Section.ORGANISE, Input.PDF, Icons.AutoMirrored.Rounded.CallSplit, Violet, pro = true),
     ARRANGE("Reorder pages", Section.ORGANISE, Input.PDF, Icons.Rounded.GridView, Blue),
     COMPRESS("Compress", Section.ORGANISE, Input.PDF, Icons.Rounded.Compress, Red, pro = true),
 
@@ -35,7 +35,7 @@ enum class Tool(val label: String, val section: Section, val input: Input, val i
     MARKUP("Mark up", Section.EDIT, Input.PDF, Icons.Rounded.BorderColor, Amber),
     HIDE("Hide content", Section.EDIT, Input.PDF, Icons.Rounded.VisibilityOff, Red),
     ADD_IMAGE("Add image", Section.EDIT, Input.PDF, Icons.Rounded.AddPhotoAlternate, Green),
-    PAGE_NUMBERS("Page numbers", Section.EDIT, Input.PDF, Icons.Rounded.Pin, Violet),
+    PAGE_NUMBERS("Page numbers", Section.EDIT, Input.PDF, Icons.Rounded.Pin, Violet, pro = true),
 
     SIGN("Sign", Section.PROTECT, Input.PDF, Icons.Rounded.Draw, Orange),
     LOCK("Lock PDF", Section.PROTECT, Input.PDF, Icons.Rounded.Lock, Orange),
@@ -43,10 +43,10 @@ enum class Tool(val label: String, val section: Section, val input: Input, val i
     WATERMARK("Watermark", Section.PROTECT, Input.PDF, Icons.Rounded.WaterDrop, Blue, pro = true),
 
     IMAGE_TO_PDF("Image to PDF", Section.CONVERT, Input.IMAGES, Icons.Rounded.PictureAsPdf, Red),
-    PDF_TO_IMAGE("PDF to image", Section.CONVERT, Input.PDF, Icons.Rounded.Image, Green),
+    PDF_TO_IMAGE("PDF to image", Section.CONVERT, Input.PDF, Icons.Rounded.Image, Green, pro = true),
     PDF_TO_WORD("PDF to Word", Section.CONVERT, Input.PDF, Icons.Rounded.Description, Blue, pro = true),
 
-    ENHANCE("Enhance scan", Section.CLEAN, Input.PDF, Icons.Rounded.AutoFixHigh, Violet),
+    ENHANCE("Enhance scan", Section.CLEAN, Input.PDF, Icons.Rounded.AutoFixHigh, Violet, pro = true),
     REMOVE_INK("Remove handwriting", Section.CLEAN, Input.PDF, Icons.Rounded.AutoFixNormal, Orange, pro = true),
     REMOVE_MARK("Remove watermark", Section.CLEAN, Input.PDF, Icons.Rounded.FormatColorReset, Cyan, pro = true),
 }

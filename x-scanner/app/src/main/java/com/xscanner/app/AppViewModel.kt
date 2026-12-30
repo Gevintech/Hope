@@ -64,6 +64,7 @@ sealed interface Screen {
     data class IdPhoto(val photo: File) : Screen
     data class TextResult(val name: String, val pages: List<String>) : Screen
     data object Settings : Screen
+    data object Premium : Screen
 }
 
 sealed interface Sheet {
@@ -114,6 +115,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     val requests = requestQueue.receiveAsFlow()
     private val messageQueue = Channel<String>(Channel.UNLIMITED)
     val messages = messageQueue.receiveAsFlow()
+    val premium = (app as XApp).premium.also { it.tell = ::say }
 
     // These outlive the process: Android may kill the app while the camera is in front.
     private var scanTool: Tool
@@ -140,6 +142,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private val batchDir = File(cache, "batch")
 
     init {
+        settings.starts++
         if (batch.isEmpty()) clear(batchDir)
         // Decrypted copies and shared files never survive a restart.
         listOf("share", "work", "open").forEach { clear(File(cache, it)) }
@@ -215,6 +218,13 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     fun unlockApp() { hidden = false }
 
+    /** Shows the free trial once, from the second start on, if nothing else is going on. */
+    fun suggestTrial() {
+        if (settings.starts < 2 || settings.trialShown || premium.active.value || hidden || sheet != null || busy != null || stack.isNotEmpty()) return
+        settings.trialShown = true
+        open(Screen.Premium)
+    }
+
     // ---- tools ----------------------------------------------------------------------------
 
     /** The camera button. */
@@ -234,7 +244,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     private var afterAd: (() -> Unit)? = null
 
     private fun gate(tool: Tool, action: () -> Unit) {
-        if (!tool.pro || rewards.isPro) return action()
+        if (!tool.pro || premium.active.value || rewards.isPro) return action()
         afterAd = action
         sheet = Sheet.Pro(tool)
     }
@@ -248,7 +258,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             busy = "Loading ad"
             val outcome = try { rewards.watch(activity) } finally { busy = null }
             when (outcome) {
-                Rewards.Outcome.EARNED -> { say("Pro tools are open for an hour"); action?.invoke() }
+                Rewards.Outcome.EARNED -> { say("Pro tools are open for ${com.xscanner.app.ads.REWARD_MINUTES} minutes"); action?.invoke() }
                 Rewards.Outcome.CLOSED_EARLY -> say("Watch the ad to the end to open Pro tools")
                 Rewards.Outcome.UNAVAILABLE ->
                     if (action != null) { say("No ad available, so this one's on us"); action() }

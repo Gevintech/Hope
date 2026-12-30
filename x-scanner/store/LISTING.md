@@ -50,15 +50,19 @@ STAY ORGANIZED
 PRIVATE BY DESIGN
 Scanning, text recognition and editing all happen on your phone. Your documents are not uploaded to us. Lock the app with your phone's PIN, pattern or fingerprint, and block screenshots if you like.
 
-PRO TOOLS WITHOUT PAYING
-Most tools are always free to use. A few carry a Pro badge: extract text, scan to text, PDF to Word, compress, watermark, remove handwriting and remove watermark. Watch one video ad and all of them open for an hour. You choose when to watch.
+PRO TOOLS, YOUR WAY
+Single and multi-page scanning, ID cards, signing, merging, marking up, locking and sharing are free. Tools with a Pro badge include full books, many pages, extract text, PDF to Word, PDF to image, split, compress, watermark, page numbers and scan clean-up. Open them all in one of two ways:
+• Watch a video ad to open every Pro tool for 30 minutes
+• Subscribe to Premium for every tool and no ads
+
+New subscribers can try the yearly plan free for 5 days. After the trial, the yearly price shown in the app is charged each year until you cancel. Cancel in Google Play before the trial ends and you pay nothing. A monthly plan is also available.
 
 GOOD TO KNOW
 Text extraction reads languages written in the Latin alphabet, such as English, Spanish and French. Automatic edge detection uses Google Play services. Documents are stored only on your phone, so back up anything important before you uninstall the app.
 
 ## Release notes (max 500)
 
-First release of X Scanner: scan documents, IDs, receipts and whole books to PDF, then sign, edit, merge, compress, lock and extract text, all on your phone.
+Scan documents, IDs, receipts and whole books to PDF, then sign, edit, merge, compress, lock and extract text, all on your phone. New: Premium opens every tool with no ads, or watch an ad to open Pro tools for 30 minutes.
 
 ## Store settings
 
@@ -87,7 +91,7 @@ First release of X Scanner: scan documents, IDs, receipts and whole books to PDF
 
 **Advertising ID:** Yes. Purpose: Advertising or marketing.
 
-**Content rating:** Category "All other app types". Answer No to violence, sexuality, language, controlled substances, gambling, user interaction and content sharing between users, and location sharing. In-app purchases of digital goods: No, until subscriptions are added.
+**Content rating:** Category "All other app types". Answer No to violence, sexuality, language, controlled substances, gambling, user interaction and content sharing between users, and location sharing. In-app purchases of digital goods: Yes.
 
 **Target audience:** 13 and over. Do not include children, because the app shows ads that are not child-directed.
 
@@ -105,6 +109,7 @@ First release of X Scanner: scan documents, IDs, receipts and whole books to PDF
 | App interactions | Yes | Yes | Advertising, analytics, fraud prevention |
 | Crash logs and diagnostics | Yes | Yes | Advertising, analytics, fraud prevention |
 | Device or other IDs | Yes | Yes | Advertising, analytics, fraud prevention |
+| Purchase history | No | No | Handled by Google Play |
 | Photos, files and documents | No | No | Processed on the phone only |
 
 These cover what Google documents for AdMob and ML Kit. Compare them with Google's current disclosure pages before you submit, because they are your declaration.
@@ -116,3 +121,15 @@ These cover what Google documents for AdMob and ML Kit. Compare them with Google
 3. In Play Console, create the app and accept Play App Signing.
 4. New personal developer accounts must run a closed test first: at least 12 testers for 14 days in a row. Organization accounts are exempt.
 5. Upload the `.aab`, paste the text above and add the graphics.
+
+## Premium subscription
+
+The app looks for exactly this product. Prices, currencies and the trial are read from Google Play, so you can change them later without a new version.
+
+1. In Play Console, set up a payments profile if you don't have one.
+2. Upload version 1.4.0 or later to any testing track first. Subscriptions can't be created before Google has seen a bundle with billing.
+3. Go to Monetize with Play, Products, Subscriptions, and create a subscription with product ID `premium` and the name "Premium".
+4. Add a base plan with ID `yearly`: auto-renewing, every year, 9.88 USD. Activate it.
+5. Add a base plan with ID `monthly`: auto-renewing, every month, 1.80 USD. Activate it.
+6. Add an offer with ID `trial` to the `yearly` plan: for new customers who never had this subscription, with one free trial phase of 5 days. Activate it.
+7. Under Settings, License testing, add your own Gmail address so that you can subscribe without being charged.
