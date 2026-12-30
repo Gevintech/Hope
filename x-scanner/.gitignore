@@ -8,3 +8,6 @@ keystore.properties
 *.keystore
 *.apk
 *.aab
+
+# The signed bundle that GitHub sends to Google Play.
+!release/XScanner.aab

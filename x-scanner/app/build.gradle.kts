@@ -24,8 +24,7 @@ android {
         applicationId = "com.gevintech.xscanner"
         minSdk = 24
         targetSdk = 36
-        // The GitHub workflow passes its own, always rising, number.
-        versionCode = providers.gradleProperty("VERSION_CODE").orNull?.toInt() ?: 8
+        versionCode = 8
         versionName = "1.4.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PRIVACY_URL", "\"${providers.gradleProperty("PRIVACY_URL").get()}\"")

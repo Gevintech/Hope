@@ -124,6 +124,8 @@ These cover what Google documents for AdMob and ML Kit. Compare them with Google
 
 ## Premium subscription
 
+The GitHub workflow creates all of this for you. These are the same steps by hand.
+
 The app looks for exactly this product. Prices, currencies and the trial are read from Google Play, so you can change them later without a new version.
 
 1. In Play Console, set up a payments profile if you don't have one.
