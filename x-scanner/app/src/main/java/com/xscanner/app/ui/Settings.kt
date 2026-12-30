@@ -49,6 +49,7 @@ fun SettingsScreen(vm: AppViewModel) = Column(Modifier.fillMaxSize()) {
         item {
             Group("Scanning") {
                 Switched(Icons.Rounded.PhotoCamera, "Show scan options", "The camera button asks what you're scanning", s.scanMenu) { s.scanMenu = it }
+                Switched(Icons.Rounded.TextFields, "Offer digital copy", "After a scan, asks if words should become sharp text", s.offerDigital) { s.offerDigital = it }
                 Pick(Icons.Rounded.AutoFixHigh, "Color for new scans", s.scanColor, ScanColor.entries) { s.scanColor = it }
                 Pick(Icons.Rounded.HighQuality, "Scan quality", s.quality, Quality.entries) { s.quality = it }
                 Pick(Icons.Rounded.Description, "Page size", s.pageSize, PageSize.entries) { s.pageSize = it }

@@ -139,7 +139,7 @@ private val navSpace = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bot
 @Composable
 private fun HomeTab(vm: AppViewModel, library: LibraryState, onTab: (MainTab) -> Unit) {
     val columns = tileColumns()
-    val quick = listOf(Tool.SCAN_DOC, Tool.ID_CARD, Tool.IMAGE_TO_PDF, Tool.OCR, Tool.MERGE, Tool.SIGN, Tool.COMPRESS)
+    val quick = listOf(Tool.SCAN_DOC, Tool.ID_CARD, Tool.IMAGE_TO_PDF, Tool.DIGITAL, Tool.MERGE, Tool.SIGN, Tool.COMPRESS)
     val locked = !proOpen(vm)
     val recent = remember(library.docs) { library.docs.sortedByDescending { it.modified }.take(8) }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = navSpace, verticalArrangement = Arrangement.spacedBy(10.dp)) {

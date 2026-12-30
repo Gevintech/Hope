@@ -26,6 +26,7 @@ import com.xscanner.app.data.BookOptions
 import com.xscanner.app.data.BookScan
 import com.xscanner.app.data.Doc
 import com.xscanner.app.data.Folder
+import com.xscanner.app.pdf.Digital
 import com.xscanner.app.pdf.Filter
 import com.xscanner.app.pdf.ImageOps
 import com.xscanner.app.pdf.Mark
@@ -71,7 +72,7 @@ sealed interface Sheet {
     /** [tool] is null when the user opened the sheet from the crown. */
     data class Pro(val tool: Tool?) : Sheet
     data class Password(val doc: Doc, val wrong: Boolean = false, val then: () -> Unit) : Sheet
-    data class Options(val tool: Tool, val doc: Doc) : Sheet
+    data class Options(val tool: Tool, val doc: Doc, val offered: Boolean = false) : Sheet
     /** What to scan, from the camera button. */
     data object Scan : Sheet
     /** What to do with a long scan that isn't finished. */
@@ -362,6 +363,19 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     }
 
     fun enhance(doc: Doc, filter: Filter) = repaint(doc, "Enhancing", "enhanced") { ImageOps.filter(it, filter) }
+
+    /** Offered after a scan, so the Pro check comes when the user says yes. */
+    fun digitalAfterScan(doc: Doc) = gate(Tool.DIGITAL) { digital(doc) }
+
+    /** Retypes the printed words of a scan and keeps the rest as pictures. */
+    fun digital(doc: Doc) = work("Making digital copy") {
+        val out = temp()
+        val words = Digital(getApplication<Application>().assets).convert(plain(doc), out) { i, n -> progress("Making digital copy", i, n) }
+        if (words == 0) { out.delete(); throw UserError("No clear printed text found. Try Enhance scan instead.") }
+        val made = library.add(out, "${doc.name} digital", doc.folderId)
+        done("Digital copy ready", "$words words are now real text. Your scan is unchanged.", listOf(made))
+    }
+
     fun removeInk(doc: Doc) = repaint(doc, "Removing handwriting", "clean", ImageOps::removeInk)
     fun removeMarks(doc: Doc) = repaint(doc, "Removing watermark", "clean", ImageOps::removeFaintMarks)
 
@@ -530,7 +544,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (tool == Tool.SCAN_TEXT) {
             val text = recognise(doc)
             withContext(Dispatchers.Main) { open(Screen.TextResult(doc.name, text)) }
-        }
+        } else if (settings.offerDigital && tool in listOf(Tool.SCAN_DOC, Tool.ONE_PAGE)) withContext(Dispatchers.Main) { sheet = Sheet.Options(Tool.DIGITAL, doc, offered = true) }
     }
 
     /** Used when Google's document scanner isn't available: one photo at a time, corners set by hand. */
@@ -574,7 +588,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             progress("Creating PDF", i, uris.size)
             temp("jpg").also { f -> ImageOps.decode(resolver, uri, 2600).let { ImageOps.saveJpeg(it, f); it.recycle() } }
         }
-        scanTool = Tool.SCAN_DOC
+        scanTool = Tool.IMAGE_TO_PDF
         savePages(jpegs)
     }
 

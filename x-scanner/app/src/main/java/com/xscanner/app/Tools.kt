@@ -46,6 +46,7 @@ enum class Tool(val label: String, val section: Section, val input: Input, val i
     PDF_TO_IMAGE("PDF to image", Section.CONVERT, Input.PDF, Icons.Rounded.Image, Green, pro = true),
     PDF_TO_WORD("PDF to Word", Section.CONVERT, Input.PDF, Icons.Rounded.Description, Blue, pro = true),
 
+    DIGITAL("Digital copy", Section.CLEAN, Input.PDF, Icons.Rounded.TextFields, Blue, pro = true),
     ENHANCE("Enhance scan", Section.CLEAN, Input.PDF, Icons.Rounded.AutoFixHigh, Violet, pro = true),
     REMOVE_INK("Remove handwriting", Section.CLEAN, Input.PDF, Icons.Rounded.AutoFixNormal, Orange, pro = true),
     REMOVE_MARK("Remove watermark", Section.CLEAN, Input.PDF, Icons.Rounded.FormatColorReset, Cyan, pro = true),

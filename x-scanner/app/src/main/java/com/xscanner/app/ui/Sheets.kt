@@ -51,7 +51,7 @@ fun Sheets(vm: AppViewModel) {
             when (sheet) {
                 is Sheet.Pro -> ProSheet(vm, sheet.tool)
                 is Sheet.Password -> PasswordSheet(vm, sheet)
-                is Sheet.Options -> OptionsSheet(vm, sheet.tool, sheet.doc)
+                is Sheet.Options -> OptionsSheet(vm, sheet.tool, sheet.doc, sheet.offered)
                 Sheet.Scan -> ScanSheet(vm)
                 Sheet.UnfinishedBook -> BookSheet(vm)
                 is Sheet.Done -> DoneSheet(vm, sheet)
@@ -163,7 +163,7 @@ private fun PasswordSheet(vm: AppViewModel, sheet: Sheet.Password) {
 }
 
 @Composable
-private fun OptionsSheet(vm: AppViewModel, tool: Tool, doc: Doc) {
+private fun OptionsSheet(vm: AppViewModel, tool: Tool, doc: Doc, offered: Boolean) {
     fun run(action: () -> Unit) { vm.sheet = null; action() }
     when (tool) {
         Tool.LOCK -> {
@@ -208,6 +208,15 @@ private fun OptionsSheet(vm: AppViewModel, tool: Tool, doc: Doc) {
                 FilterChip(tiled, { tiled = !tiled }, { Text("Repeat across page") })
             }
             MainButton("Add watermark", text.isNotBlank()) { run { vm.watermark(doc, text, opacity, color.toArgb(), tiled) } }
+        }
+        Tool.DIGITAL -> {
+            Title("Make a digital copy?", "Printed words become sharp, real text on white paper. Photos, signatures and stamps stay as pictures. Words that aren't clear enough also stay as they are.")
+            Row(Modifier.fillMaxWidth().padding(top = 8.dp).background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp)).padding(14.dp)) {
+                Icon(Icons.Rounded.Info, null, Modifier.size(20.dp), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Your scan is kept. Compare names, numbers and dates with it, because a word can be misread.", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
+            }
+            MainButton("Make digital copy") { run { if (offered) vm.digitalAfterScan(doc) else vm.digital(doc) } }
+            TextButton({ vm.sheet = null }, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("Keep as a picture") }
         }
         Tool.ENHANCE -> {
             var filter by remember { mutableStateOf(Filter.MAGIC) }

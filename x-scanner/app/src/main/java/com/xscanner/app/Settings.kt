@@ -64,6 +64,8 @@ class Settings(context: Context) {
 
     var theme by choice("theme", Theme.LIGHT)
     /** The camera button lists the kinds of scan instead of starting a document. */
+    /** Whether to offer a digital copy as soon as a scan is saved. */
+    var offerDigital by switch("offerDigital", true)
     var scanMenu by switch("scanMenu", true)
     var scanColor by choice("scanColor", ScanColor.AS_SCANNED)
     var quality by choice("quality", Quality.BEST)

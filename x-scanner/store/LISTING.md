@@ -37,6 +37,7 @@ PDF TOOLS
 • Extract text from scans and photos, then copy it or save it as a Word file
 
 CLEAN UP SCANS
+• Digital copy: printed words become sharp, real text on white paper, while photos and signatures stay in place
 • Even out shadows and whiten the paper
 • Remove blue, red and green pen from printed pages
 • Clear pale marks from behind text
@@ -51,7 +52,7 @@ PRIVATE BY DESIGN
 Scanning, text recognition and editing all happen on your phone. Your documents are not uploaded to us. Lock the app with your phone's PIN, pattern or fingerprint, and block screenshots if you like.
 
 PRO TOOLS, YOUR WAY
-Single and multi-page scanning, ID cards, signing, merging, marking up, locking and sharing are free. Tools with a Pro badge include full books, many pages, extract text, PDF to Word, PDF to image, split, compress, watermark, page numbers and scan clean-up. Open them all in one of two ways:
+Single and multi-page scanning, ID cards, signing, merging, marking up, locking and sharing are free. Tools with a Pro badge include digital copy, full books, many pages, extract text, PDF to Word, PDF to image, split, compress, watermark, page numbers and scan clean-up. Open them all in one of two ways:
 • Watch a video ad to open every Pro tool for 30 minutes
 • Subscribe to Premium for every tool and no ads
 
@@ -62,7 +63,7 @@ Text extraction reads languages written in the Latin alphabet, such as English, 
 
 ## Release notes (max 500)
 
-Scan documents, IDs, receipts and whole books to PDF, then sign, edit, merge, compress, lock and extract text, all on your phone. New: Premium opens every tool with no ads, or watch an ad to open Pro tools for 30 minutes.
+Scan documents, IDs, receipts and whole books to PDF, then sign, edit, merge, compress, lock and extract text, all on your phone. New: Digital copy turns a scan into sharp, real text and keeps its pictures. Premium opens every tool with no ads, or watch an ad to open Pro tools for 30 minutes.
 
 ## Store settings
 

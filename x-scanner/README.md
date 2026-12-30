@@ -36,7 +36,7 @@ Or open the `x-scanner` folder in Android Studio.
 
 ## Publishing from GitHub
 
-`.github/workflows/x-scanner-play.yml` sends `release/XScanner.aab` to the internal testing track whenever that file
+`.github/workflows/x-scanner-play.yml` sends `release/XScanner.aab` to the closed testing track (`alpha`) whenever that file
 changes, then creates the Premium subscription in Play Console if it isn't there yet (`ci/play.py`). To publish to
 another track, open Actions, X Scanner to Google Play, Run workflow. That button appears once this code is on `main`.
 
@@ -68,6 +68,7 @@ Premium is the Google Play subscription `premium` (`ads/Premium.kt`). `ci/play.p
 | `Settings.kt` | The user's choices and their defaults |
 | `data/BookScan.kt`, `ui/Book.kt` | Scanning hundreds of pages in one go |
 | `pdf/PdfOps.kt` | Merge, split, reorder, sign, lock, watermark, compress |
+| `pdf/Digital.kt` | Digital copy: retypes printed words and keeps the rest as pictures |
 | `pdf/Marks.kt` | Text, pen, highlighter and hidden areas |
 | `pdf/ImageOps.kt` | Straightening, enhancing, handwriting and watermark removal |
 | `data/Library.kt` | Stored documents and folders |

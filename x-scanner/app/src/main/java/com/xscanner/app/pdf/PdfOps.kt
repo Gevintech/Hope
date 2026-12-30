@@ -49,6 +49,7 @@ object PdfOps {
     lateinit var tempDir: File
 
     private val memory get() = MemoryUsageSetting.setupMixed(16L * 1024 * 1024).setTempDir(tempDir)
+    internal fun newDocument() = PDDocument(memory)
     private const val MM = 72f / 25.4f
 
     private fun load(file: File, password: String = "", editing: Boolean = true): PDDocument {
