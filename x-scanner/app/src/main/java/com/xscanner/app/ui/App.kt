@@ -158,8 +158,9 @@ private fun Launchers(vm: AppViewModel) {
                             .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
                             .build()
                         GmsDocumentScanning.getClient(options).getStartScanIntent(activity)
-                            .addOnSuccessListener { scanner.launch(IntentSenderRequest.Builder(it).build()) }
-                            .addOnFailureListener { plainCamera() } // No Google Play services, or too little memory.
+                            // Tied to the activity: an answer that comes after it has closed is dropped.
+                            .addOnSuccessListener(activity) { scanner.launch(IntentSenderRequest.Builder(it).build()) }
+                            .addOnFailureListener(activity) { plainCamera() } // No Google Play services, or too little memory.
                     }
                     Request.Camera -> plainCamera()
                     Request.PickImages -> images.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
@@ -171,6 +172,8 @@ private fun Launchers(vm: AppViewModel) {
                 }
             } catch (e: ActivityNotFoundException) {
                 vm.say("No app on this device can do that")
+            } catch (e: SecurityException) {
+                vm.say("Your phone didn't allow that")
             }
         }
     }

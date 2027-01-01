@@ -138,8 +138,11 @@ class Library(context: Context) {
     }
 
     private fun load(): LibraryState {
-        val json = runCatching { JSONObject(String(index.readFully())) }.getOrNull() ?: return recover()
-        return LibraryState(
+        // Runs while the app starts, so a damaged index must lead to recovery and never to a crash.
+        return runCatching { read(JSONObject(String(index.readFully()))) }.getOrElse { recover() }
+    }
+
+    private fun read(json: JSONObject) = LibraryState(
             docs = json.getJSONArray("docs").objects().map {
                 Doc(
                     it.getString("id"), it.getString("name"), it.optString("folder").ifEmpty { null },
@@ -151,13 +154,12 @@ class Library(context: Context) {
                 Folder(it.getString("id"), it.getString("name"), it.getInt("color"), it.getLong("created"))
             },
         )
-    }
 
     /** If the index is missing or unreadable, list whatever PDFs are on disk rather than losing them. */
     private fun recover() = LibraryState(docs = docsDir.listFiles { f -> f.extension == "pdf" }.orEmpty().map {
-        val pages = PdfOps.pageCountOrNull(it)
+        val (pages, locked) = runCatching { PdfOps.pageCountOrNull(it).let { n -> n to (n == null) } }.getOrDefault(0 to false)
         Doc(it.nameWithoutExtension, "Recovered ${it.nameWithoutExtension.take(4)}", null, it.lastModified(), it.lastModified(),
-            pages ?: 0, it.length(), locked = pages == null)
+            pages ?: 0, it.length(), locked = locked)
     })
 
     private fun JSONArray.objects() = (0 until length()).map(::getJSONObject)

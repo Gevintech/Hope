@@ -196,4 +196,48 @@ class OptionsTest {
         assertTrue("a clock moved back must not open tools for longer", !Rewards(app).isPro)
         rewards.edit().clear().commit()
     }
+
+    @Test fun oneDamagedPhotoDoesNotLoseTheBook() {
+        main { vm.book.discard() }
+        repeat(3) { i ->
+            val f = vm.book.newPhoto()
+            if (i == 1) f.writeBytes(ByteArray(10)) else photo().renameTo(f)
+            vm.book.add(f, BookOptions(spread = false, clean = false))
+        }
+        step { vm.finishBook() }
+        assertEquals(2, made.single().pages)
+        assertEquals(0, vm.book.pages.value)
+    }
+
+    @Test fun damagedLibraryIndexIsRecovered() {
+        val root = File(app.cacheDir, "broken").apply { deleteRecursively(); File(this, "docs").mkdirs() }
+        val context = object : android.content.ContextWrapper(app) { override fun getFilesDir() = root }
+        File(root, "docs/good.pdf").also { f -> com.xscanner.app.pdf.PdfOps.fromImages(listOf(photo()), PageSize.AUTO, f) }
+        File(root, "docs/bad.pdf").writeText("not a pdf")
+        for (index in listOf("{", "{}", """{"docs":[{"id":"good"}],"folders":[]}""")) {
+            File(root, "library.json").writeText(index)
+            assertEquals(index, listOf(0, 1), com.xscanner.app.data.Library(context).state.value.docs.map { it.pages }.sorted())
+        }
+        root.deleteRecursively()
+    }
+
+    @Test fun strangeIntentsAreRefused() {
+        val uri = Uri.parse("content://nobody.home/1")
+        val odd = listOf(
+            android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_STREAM, "text"),
+            android.content.Intent(android.content.Intent.ACTION_SEND).putExtra(android.content.Intent.EXTRA_STREAM, android.graphics.Rect()),
+            android.content.Intent(android.content.Intent.ACTION_SEND_MULTIPLE).putParcelableArrayListExtra(android.content.Intent.EXTRA_STREAM, arrayListOf<android.os.Parcelable>(android.graphics.Rect())),
+            android.content.Intent(android.content.Intent.ACTION_VIEW, uri), android.content.Intent(android.content.Intent.ACTION_VIEW),
+            android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("file:///data/data/com.gevintech.xscanner/files/library.json")),
+            android.content.Intent(android.content.Intent.ACTION_SEND).setType("image/png").putExtra(android.content.Intent.EXTRA_STREAM, uri),
+        )
+        odd.forEach { step { vm.incoming(it) } }
+        // The app's own files must not come in this way, however the address is written.
+        val own = File(app.cacheDir, "share/own.pdf").apply { parentFile!!.mkdirs() }
+        com.xscanner.app.pdf.PdfOps.fromImages(listOf(photo()), PageSize.AUTO, own)
+        for (user in listOf("", "0@")) step {
+            vm.incoming(android.content.Intent(android.content.Intent.ACTION_VIEW, Uri.parse("content://$user${app.packageName}.files/share/own.pdf")))
+        }
+        assertEquals(0, made.size)
+    }
 }

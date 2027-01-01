@@ -63,9 +63,9 @@ class Settings(context: Context) {
     private val prefs = context.getSharedPreferences("settings", Context.MODE_PRIVATE)
 
     var theme by choice("theme", Theme.LIGHT)
-    /** The camera button lists the kinds of scan instead of starting a document. */
     /** Whether to offer a digital copy as soon as a scan is saved. */
     var offerDigital by switch("offerDigital", true)
+    /** The camera button lists the kinds of scan instead of starting a document. */
     var scanMenu by switch("scanMenu", true)
     var scanColor by choice("scanColor", ScanColor.AS_SCANNED)
     var quality by choice("quality", Quality.BEST)

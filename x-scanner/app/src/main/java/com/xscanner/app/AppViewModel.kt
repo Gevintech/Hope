@@ -147,6 +147,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
         if (batch.isEmpty()) clear(batchDir)
         // Decrypted copies and shared files never survive a restart.
         listOf("share", "work", "open").forEach { clear(File(cache, it)) }
+        // Photos from scans that were given up. A recent one may still be on its way back from the camera app.
+        File(cache, "camera").listFiles()?.filter { System.currentTimeMillis() - it.lastModified() > 3_600_000 }?.forEach { it.delete() }
     }
 
     // ---- scanning a book ------------------------------------------------------------------
@@ -172,20 +174,26 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
     fun finishBook() {
         sheet = null
         work("Saving pages") {
+            var skipped = 0
             withContext(bookWork) {
                 val total = book.waiting()
                 var i = 0
-                while (book.waiting() > 0) { progress("Preparing photo", i.coerceAtMost(total - 1), total); book.processNext(); i++ }
+                while (book.waiting() > 0) {
+                    progress("Preparing photo", i.coerceAtMost(total - 1), total)
+                    try { book.processNext() } catch (e: UserError) { book.skipUnreadable(); skipped++ }
+                    i++
+                }
             }
             busy = "Making the PDF"
             val pages = book.finished()
-            if (pages.isEmpty()) return@work
+            if (pages.isEmpty()) throw UserError("Those photos were damaged. Please take them again.")
             val out = temp()
             PdfOps.fromImages(pages, settings.pageSize, out)
             val doc = library.add(out, settings.nameStyle.name(if (scanTool == Tool.MANY) "Scan" else "Book"), folderFor)
             folderFor = null
             book.discard()
             withContext(Dispatchers.Main) { stack.removeAll { it is Screen.Book }; open(Screen.Viewer(doc.id)) }
+            if (skipped > 0) say(if (skipped == 1) "One photo was damaged and left out. Check your pages." else "$skipped photos were damaged and left out. Check your pages.")
         }
     }
 
@@ -652,6 +660,11 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     /** A file opened or shared from another app. */
     fun incoming(intent: Intent) {
+        // Any app can send this, so nothing in it is trusted to be well formed.
+        try { receive(intent) } catch (e: RuntimeException) { Log.w(TAG, "Unusable intent", e); say("That file couldn't be opened") }
+    }
+
+    private fun receive(intent: Intent) {
         @Suppress("DEPRECATION")
         val uris: List<Uri> = when (intent.action) {
             Intent.ACTION_VIEW -> listOfNotNull(intent.data)
@@ -659,7 +672,8 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
             Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
             else -> return
         }.filter { it.scheme == "content" } // Never follow file:// links into our own storage.
-            .filterNot { it.authority == "${BuildConfig.APPLICATION_ID}.files" }
+            // Android also accepts "0@" and the like in front of the name.
+            .filterNot { it.authority.orEmpty().substringAfterLast('@') == "${BuildConfig.APPLICATION_ID}.files" }
         if (uris.isEmpty()) return
         val resolver = getApplication<Application>().contentResolver
         val (images, pdfs) = uris.partition { (resolver.getType(it) ?: intent.type).orEmpty().startsWith("image/") }
@@ -794,7 +808,7 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
 
     private fun quietly(block: () -> Unit) {
         viewModelScope.launch(Dispatchers.IO) {
-            try { block() } catch (e: IOException) { Log.e(TAG, "Save failed", e); say("Couldn't save the change. Is storage full?") }
+            try { block() } catch (e: Exception) { Log.e(TAG, "Save failed", e); say("Couldn't save the change. Is storage full?") }
         }
     }
 

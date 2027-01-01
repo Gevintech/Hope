@@ -105,7 +105,8 @@ class Rewards(private val context: Context) {
 
     suspend fun watch(activity: Activity): Outcome {
         // The first launch may have been offline, in which case consent still has to be asked for.
-        if (!sdkStarted) start(activity).await()
+        // The form waits for an answer, but a form that never reports back must not block the app.
+        if (!sdkStarted) withTimeoutOrNull(120_000) { start(activity).await() }
         // Rewarded ads expire an hour after loading.
         if (System.currentTimeMillis() - loadedAt > 55 * 60_000L) ad = null
         val ready = ad ?: withTimeoutOrNull(10_000) { load().await() } ?: return Outcome.UNAVAILABLE

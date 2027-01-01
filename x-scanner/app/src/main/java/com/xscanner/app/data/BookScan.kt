@@ -68,6 +68,15 @@ class BookScan(private val context: Context) {
         count()
     }
 
+    /** Sets aside the oldest waiting photo when it can't be read, so that it doesn't hold up the rest of the book. */
+    @Synchronized
+    fun skipUnreadable() {
+        val raw = all().firstOrNull { it.extension == "raw" } ?: return
+        shots.remove(number(raw))
+        raw.delete()
+        count()
+    }
+
     fun waiting() = all().count { it.extension == "raw" }
 
     /** Turns the oldest waiting photo into pages. Returns false when none is left. Call from one thread at a time. */
