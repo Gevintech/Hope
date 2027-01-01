@@ -1,0 +1,35 @@
+# Sends the signed bundle in x-scanner/release to Google Play and creates the Premium subscription.
+# Setup: x-scanner/README.md, "Publishing from GitHub".
+name: X Scanner to Google Play
+
+on:
+  push:
+    branches: [main, claude/modest-clarke-ldmw4z]
+    paths: ["x-scanner/release/**", "x-scanner/ci/**", ".github/workflows/x-scanner-play.yml"]
+  workflow_dispatch:
+    inputs:
+      track:
+        description: Where to publish (alpha is closed testing, beta is open testing)
+        type: choice
+        options: [internal, alpha, beta, production]
+        default: alpha
+
+permissions:
+  contents: read
+
+concurrency:
+  group: x-scanner-play
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      PLAY_SERVICE_ACCOUNT_JSON: ${{ secrets.PLAY_SERVICE_ACCOUNT_JSON }}
+      TRACK: ${{ inputs.track || 'alpha' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: Upload the app
+        run: python3 x-scanner/ci/play.py app x-scanner/release/XScanner.aab "$TRACK"
+      - name: Create the Premium subscription
+        run: python3 x-scanner/ci/play.py subscription
