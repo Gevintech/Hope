@@ -105,41 +105,13 @@ private fun BookSheet(vm: AppViewModel) {
 private fun ProSheet(vm: AppViewModel, tool: Tool?) {
     val activity = LocalActivity.current
     val minutes = proMinutes(vm)
-    val plans by vm.premium.plans.collectAsStateWithLifecycle()
-    val trial = plans.find { it.trialDays > 0 }
-    if (minutes > 0) Title("Pro tools are open", "$minutes minutes left. Watch another ad to go back to $REWARD_MINUTES minutes.")
-    else Title(if (tool != null) "${tool.label} is a Pro tool" else "Open Pro tools", if (plans.isEmpty()) "Watch one short ad and every Pro tool is yours for $REWARD_MINUTES minutes." else "Go Premium, or watch one short ad for $REWARD_MINUTES minutes.")
-    if (plans.isNotEmpty()) {
-        Button({ vm.sheet = null; vm.open(Screen.Premium) }, Modifier.fillMaxWidth().heightIn(min = 56.dp), shape = RoundedCornerShape(16.dp)) {
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(if (trial != null) "Try Premium free for ${trial.trialDays} days" else "See Premium plans")
-                if (trial != null) Text("${trial.nothing} today, then ${trial.price} a ${if (trial.yearly) "year" else "month"}", style = MaterialTheme.typography.bodySmall)
-            }
-        }
-        OutlinedButton({ activity?.let(vm::watchAd) }, Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp).heightIn(min = 52.dp), shape = RoundedCornerShape(16.dp)) {
-            Icon(Icons.Rounded.PlayCircle, null)
-            Text("Watch an ad", Modifier.padding(start = 10.dp))
-        }
+    if (minutes > 0) Title("Pro tools are open", "$minutes minutes left. Watch another video to go back to $REWARD_MINUTES minutes.")
+    else Title(if (tool != null) "Unlock ${tool.label}" else "Unlock Pro tools", "Every Pro tool opens for $REWARD_MINUTES minutes.")
+    Button({ activity?.let(vm::watchAd) }, Modifier.fillMaxWidth().heightIn(min = 60.dp), shape = RoundedCornerShape(18.dp)) {
+        Icon(Icons.Rounded.PlayCircle, null, Modifier.size(28.dp))
+        Text("Watch a short video to unlock", Modifier.padding(start = 10.dp), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
     }
-    // One column on narrow screens or with large text, so names don't break mid-word.
-    val columns = LocalConfiguration.current.let { if (it.screenWidthDp / it.fontScale >= 340) 2 else 1 }
-    Tool.entries.filter { it.pro }.chunked(columns).forEach { row ->
-        Row(Modifier.fillMaxWidth().padding(vertical = 5.dp)) {
-            row.forEach { t ->
-                Row(Modifier.weight(1f), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(t.icon, null, Modifier.size(20.dp), tint = t.tint)
-                    Text(t.label, Modifier.padding(start = 10.dp), style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-        }
-    }
-    if (plans.isEmpty()) Button(
-        { activity?.let(vm::watchAd) }, Modifier.fillMaxWidth().padding(top = 20.dp).height(52.dp), shape = RoundedCornerShape(16.dp),
-    ) {
-        Icon(Icons.Rounded.PlayCircle, null)
-        Text("Watch ad", Modifier.padding(start = 10.dp))
-    }
-    TextButton({ vm.sheet = null }, Modifier.fillMaxWidth().padding(top = 4.dp)) { Text("Not now") }
+    TextButton({ vm.sheet = null; vm.open(Screen.Premium) }, Modifier.fillMaxWidth().padding(top = 8.dp)) { Text("Or upgrade to Premium to remove ads") }
 }
 
 @Composable

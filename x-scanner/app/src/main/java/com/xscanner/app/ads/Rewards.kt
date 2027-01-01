@@ -2,12 +2,15 @@ package com.xscanner.app.ads
 
 import android.app.Activity
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import com.google.android.ump.ConsentInformation
@@ -24,10 +27,30 @@ import kotlin.concurrent.thread
 const val REWARD_MINUTES = 30
 
 /**
+ * Decides which breaks get a full-screen ad. Google limits how often they may appear, and people leave
+ * apps that overdo it, so there is never one at the first break, twice in a row, or soon after another ad.
+ */
+class AdPace(private val clock: () -> Long) {
+    private var breaks = 0
+    private var lastAd: Long? = null
+
+    fun due(): Boolean {
+        breaks++
+        return breaks >= EVERY && (lastAd?.let { clock() - it >= GAP_MS } ?: true)
+    }
+
+    fun shown() { breaks = 0; lastAd = clock() }
+
+    companion object { const val EVERY = 2; const val GAP_MS = 120_000L }
+}
+
+/**
  * Rewarded ads, always started by the user. Call from the main thread.
  *
  * If no ad can be shown (offline, or no advertiser), the tool is opened once without one:
  * a scanner that refuses to work on a plane costs more in reviews than the missed ad earns.
+ *
+ * Full-screen ads also appear at some breaks, see [breather]. They need their own ad unit.
  */
 class Rewards(private val context: Context) {
     enum class Outcome { EARNED, CLOSED_EARLY, UNAVAILABLE }
@@ -81,6 +104,44 @@ class Rewards(private val context: Context) {
         load()
     }
 
+    private val pace = AdPace(SystemClock::elapsedRealtime)
+    private var page: InterstitialAd? = null
+    private var pageAt = 0L
+    private var pageLoading = false
+
+    /** Shows a full-screen ad if one is due and already loaded. It never makes the user wait for one. */
+    fun breather(activity: Activity) {
+        if (!sdkStarted || BuildConfig.INTERSTITIAL_ID.isEmpty()) return
+        if (SystemClock.elapsedRealtime() - pageAt > 55 * 60_000L) page = null
+        val due = pace.due()
+        val ready = page
+        if (!due || ready == null) return loadPage()
+        page = null
+        ready.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdShowedFullScreenContent() = pace.shown()
+            override fun onAdDismissedFullScreenContent() { pace.shown(); loadPage() }
+            override fun onAdFailedToShowFullScreenContent(error: AdError) { Log.w(TAG, "Ad not shown: ${error.message}") }
+        }
+        ready.show(activity)
+    }
+
+    private fun loadPage() {
+        if (page != null || pageLoading) return
+        pageLoading = true
+        InterstitialAd.load(context, BuildConfig.INTERSTITIAL_ID, AdRequest.Builder().build(), object : InterstitialAdLoadCallback() {
+            override fun onAdLoaded(loaded: InterstitialAd) {
+                page = loaded
+                pageAt = SystemClock.elapsedRealtime()
+                pageLoading = false
+            }
+
+            override fun onAdFailedToLoad(error: LoadAdError) {
+                Log.w(TAG, "No ad: ${error.message}")
+                pageLoading = false
+            }
+        })
+    }
+
     private fun load(): CompletableDeferred<RewardedAd?> {
         loading?.let { return it }
         val result = CompletableDeferred<RewardedAd?>()
@@ -115,6 +176,7 @@ class Rewards(private val context: Context) {
         var earned = false
         ready.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() {
+                pace.shown()
                 done.complete(if (earned) Outcome.EARNED else Outcome.CLOSED_EARLY)
             }
 

@@ -53,13 +53,13 @@ Scanning, text recognition and editing all happen on your phone. Your documents 
 
 PRO TOOLS, YOUR WAY
 Single and multi-page scanning, ID cards, signing, merging, marking up, locking and sharing are free. Tools with a Pro badge include digital copy, full books, many pages, extract text, PDF to Word, PDF to image, split, compress, watermark, page numbers and scan clean-up. Open them all in one of two ways:
-• Watch a video ad to open every Pro tool for 30 minutes
+• Watch a short video ad to open every Pro tool for 30 minutes
 • Subscribe to Premium for every tool and no ads
 
 New subscribers can try the yearly plan free for 5 days. After the trial, the yearly price shown in the app is charged each year until you cancel. Cancel in Google Play before the trial ends and you pay nothing. A monthly plan is also available.
 
 GOOD TO KNOW
-Text extraction reads languages written in the Latin alphabet, such as English, Spanish and French. Automatic edge detection uses Google Play services. Documents are stored only on your phone, so back up anything important before you uninstall the app.
+The free version shows ads, sometimes full screen after you close a document. Text extraction reads languages written in the Latin alphabet, such as English, Spanish and French. Automatic edge detection uses Google Play services. Documents are stored only on your phone, so back up anything important before you uninstall the app.
 
 ## Release notes (max 500)
 

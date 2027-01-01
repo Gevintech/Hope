@@ -1,6 +1,6 @@
 # X Scanner privacy policy
 
-Last updated: 30 December 2026
+Last updated: 1 January 2027
 
 X Scanner is an Android app, published by Gevintech, for scanning and editing documents. It has no accounts.
 
@@ -13,7 +13,7 @@ X Scanner is an Android app, published by Gevintech, for scanning and editing do
 
 ## Data collected by Google components in the app
 
-**Google AdMob** shows the rewarded ads that open Pro tools. It may collect your IP address (which can show your approximate location), your advertising ID and other device identifiers, how you interact with ads, and crash and performance data. Google uses this to show and measure ads and to prevent fraud. See [how Google uses data from apps that use its services](https://policies.google.com/technologies/partner-sites).
+**Google AdMob** shows ads: videos you choose to watch to open Pro tools, and sometimes a full-screen ad when you close a document. It may collect your IP address (which can show your approximate location), your advertising ID and other device identifiers, how you interact with ads, and crash and performance data. Google uses this to show and measure ads and to prevent fraud. See [how Google uses data from apps that use its services](https://policies.google.com/technologies/partner-sites).
 
 **Google Play** handles Premium subscriptions. Google takes the payment, and we never see your card or bank details. The app asks Google Play only whether your subscription is active, and remembers the answer on your phone. We can see orders and earnings in our Google Play developer account.
 
@@ -25,7 +25,7 @@ None of them receives your documents from us. Data these components send is encr
 
 - Where the law requires it, the app asks for your consent before showing ads. You can change your answer in Settings, under Privacy.
 - You can delete or reset your advertising ID in your phone's settings, under Privacy, then Ads.
-- Every tool that doesn't carry a Pro badge works without Premium and without watching an ad.
+- Every tool that doesn't carry a Pro badge works without Premium. Premium removes all ads.
 - You can cancel Premium at any time in Google Play, under Payments & subscriptions.
 
 ## Permissions

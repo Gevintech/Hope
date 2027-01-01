@@ -240,4 +240,20 @@ class OptionsTest {
         }
         assertEquals(0, made.size)
     }
+
+    @Test fun breaksGetAnAdOnlyNowAndThen() {
+        var now = 0L
+        val pace = com.xscanner.app.ads.AdPace { now }
+        assertTrue("never at the first break", !pace.due())
+        assertTrue(pace.due())
+        pace.shown()
+        now += 30_000
+        assertTrue(!pace.due())
+        assertTrue("too soon after the last ad", !pace.due())
+        now += 120_000
+        assertTrue(pace.due())
+        pace.shown()
+        now += 600_000
+        assertTrue("never twice in a row", !pace.due())
+    }
 }

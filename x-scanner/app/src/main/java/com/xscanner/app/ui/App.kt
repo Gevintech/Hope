@@ -56,6 +56,17 @@ fun App(vm: AppViewModel) {
         }
     }
 
+    // Closing a document or a result is a natural break. Starting, leaving and returning to the app never are.
+    val activity = LocalActivity.current
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    var last by remember { mutableStateOf<Screen?>(null) }
+    LaunchedEffect(screen) {
+        val closed = last
+        last = screen
+        val work = closed is Screen.Viewer || closed is Screen.TextResult || closed is Screen.FolderView
+        if (screen == null && work && activity != null && lifecycle.currentState == androidx.lifecycle.Lifecycle.State.RESUMED) vm.breather(activity)
+    }
+
     // A document can be deleted while a screen for it is still on the stack.
     val gone = when (screen) {
         is Screen.Viewer -> library.docs.none { it.id == screen.docId }

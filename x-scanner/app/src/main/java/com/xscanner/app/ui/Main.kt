@@ -96,8 +96,8 @@ private fun Header(vm: AppViewModel, onSearch: () -> Unit) = Row(
     val minutes = proMinutes(vm)
     val premium by vm.premium.active.collectAsStateWithLifecycle()
     Row(
-        Modifier.clip(CircleShape).background(Crown.copy(alpha = 0.14f)).clickable { if (premium) vm.open(Screen.Premium) else vm.sheet = Sheet.Pro(null) }
-            .semantics { contentDescription = if (premium) "Premium is active" else if (minutes > 0) "Pro tools open, $minutes minutes left" else "Open Pro tools" }
+        Modifier.clip(CircleShape).background(Crown.copy(alpha = 0.14f)).clickable(onClickLabel = "See Premium") { vm.open(Screen.Premium) }
+            .semantics { contentDescription = if (premium) "Premium is active" else if (minutes > 0) "Pro tools open, $minutes minutes left" else "Premium" }
             .heightIn(min = 40.dp).padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

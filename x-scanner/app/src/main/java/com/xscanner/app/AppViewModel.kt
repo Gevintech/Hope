@@ -69,7 +69,7 @@ sealed interface Screen {
 }
 
 sealed interface Sheet {
-    /** [tool] is null when the user opened the sheet from the crown. */
+    /** [tool] is null when the user asked for an ad without choosing a tool. */
     data class Pro(val tool: Tool?) : Sheet
     data class Password(val doc: Doc, val wrong: Boolean = false, val then: () -> Unit) : Sheet
     data class Options(val tool: Tool, val doc: Doc, val offered: Boolean = false) : Sheet
@@ -274,6 +274,12 @@ class AppViewModel(app: Application, private val saved: SavedStateHandle) : Andr
                     else say("No ad available right now. Try again in a moment.")
             }
         }
+    }
+
+    /** The user closed what they were working on. Now and then that is a moment for an ad. */
+    fun breather(activity: Activity) {
+        if (premium.active.value || hidden || busy != null || sheet != null || stack.isNotEmpty()) return
+        rewards.breather(activity)
     }
 
     /** The user picked the input for [tool]. */

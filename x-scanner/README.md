@@ -56,6 +56,10 @@ leave your computer. Never commit the key, the passwords or the JSON file: this 
 Tools with `pro = true` in `Tools.kt` are open to Premium subscribers, or to anyone for 30 minutes after one ad
 (`REWARD_MINUTES` in `ads/Rewards.kt`). If no ad can be loaded, the tool opens once anyway, so the app still works offline.
 
+Full-screen ads can also appear when a document, text result or folder is closed (`AdPace` in `ads/Rewards.kt`): never at the first
+break, at most every second one, and at least two minutes after any other ad. They stay off in release builds until
+`ADMOB_INTERSTITIAL_ID` is set in `gradle.properties`. Premium removes all ads.
+
 Premium is the Google Play subscription `premium` (`ads/Premium.kt`). `ci/play.py` creates it, or follow the steps in
 `store/LISTING.md` by hand. Until it exists, the app offers only ads. Debug builds show sample prices that can't be bought.
 

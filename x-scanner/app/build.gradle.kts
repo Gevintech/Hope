@@ -9,6 +9,9 @@ plugins {
 val testAppId = "ca-app-pub-3940256099942544~3347511713"
 val testRewardedId = "ca-app-pub-3940256099942544/5224354917"
 val admobAppId = providers.gradleProperty("ADMOB_APP_ID").getOrElse(testAppId)
+val testInterstitialId = "ca-app-pub-3940256099942544/1033173712"
+// Empty means no ads at breaks. A test ad must never reach a release build.
+val admobInterstitialId = providers.gradleProperty("ADMOB_INTERSTITIAL_ID").getOrElse("")
 val admobRewardedId = providers.gradleProperty("ADMOB_REWARDED_ID").getOrElse(testRewardedId)
 
 // Optional upload key: see README. Without it, release builds are signed with the debug
@@ -24,8 +27,8 @@ android {
         applicationId = "com.gevintech.xscanner"
         minSdk = 24
         targetSdk = 36
-        versionCode = 10
-        versionName = "1.5.1"
+        versionCode = 11
+        versionName = "1.6.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         buildConfigField("String", "PRIVACY_URL", "\"${providers.gradleProperty("PRIVACY_URL").get()}\"")
         androidResources.localeFilters += "en"
@@ -45,6 +48,7 @@ android {
             // Debug builds always use test ads. Tapping your own live ads can get an AdMob account banned.
             manifestPlaceholders["admobAppId"] = testAppId
             buildConfigField("String", "REWARDED_ID", "\"$testRewardedId\"")
+            buildConfigField("String", "INTERSTITIAL_ID", "\"$testInterstitialId\"")
         }
         release {
             isMinifyEnabled = true
@@ -53,6 +57,7 @@ android {
             signingConfig = signingConfigs.findByName("upload") ?: signingConfigs.getByName("debug")
             manifestPlaceholders["admobAppId"] = admobAppId
             buildConfigField("String", "REWARDED_ID", "\"$admobRewardedId\"")
+            buildConfigField("String", "INTERSTITIAL_ID", "\"$admobInterstitialId\"")
         }
     }
 
